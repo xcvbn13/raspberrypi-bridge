@@ -1,6 +1,10 @@
 package agent
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -30,5 +34,46 @@ func TestSafePath(t *testing.T) {
 		if filepath.Clean(got) != filepath.Clean(c.want) {
 			t.Fatalf("safePath(%q,%q) = %q, want %q", c.root, c.in, got, c.want)
 		}
+	}
+}
+
+func TestTerminalCredential(t *testing.T) {
+	cred, home, err := terminalCredential("root")
+	if err != nil {
+		t.Fatalf("terminalCredential(root): %v", err)
+	}
+	if cred == nil || cred.Uid != 0 || home == "" {
+		t.Fatalf("unexpected root credential: %+v home=%q", cred, home)
+	}
+	if _, _, err := terminalCredential("no-such-user-rpibridge"); err == nil {
+		t.Fatal("expected error for unknown user")
+	}
+}
+
+func TestEnrollSavesTerminalUser(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"device_id":"dev-1","secret":"s3cret"}`))
+	}))
+	defer srv.Close()
+
+	t.Setenv("SUDO_USER", "pi")
+	path := filepath.Join(t.TempDir(), "agent.json")
+	if err := enroll(srv.URL, "tok", "board", path); err != nil {
+		t.Fatalf("enroll: %v", err)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c config
+	if err := json.Unmarshal(b, &c); err != nil {
+		t.Fatal(err)
+	}
+	if c.TerminalUser != "pi" {
+		t.Fatalf("terminal_user = %q, want pi", c.TerminalUser)
+	}
+	if c.DeviceID != "dev-1" || c.Secret != "s3cret" {
+		t.Fatalf("unexpected config: %+v", c)
 	}
 }

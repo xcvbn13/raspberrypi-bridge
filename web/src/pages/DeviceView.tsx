@@ -7,30 +7,117 @@ export default function DeviceView() {
   const { id } = useParams()
   const [device, setDevice] = useState<Device | null>(null)
   const [status, setStatus] = useState('loading')
+  const [clipboard, setClipboard] = useState('')
+  const [note, setNote] = useState('')
+  const [quality, setQuality] = useState(6)
+  const [scaled, setScaled] = useState(true)
+  const [full, setFull] = useState(false)
   const screen = useRef<HTMLDivElement>(null)
+  const rfbRef = useRef<any>(null)
+  const qualityRef = useRef(quality)
 
+  // Keep the device status fresh so an agent that comes back triggers a connect.
   useEffect(() => {
-    api<Device[]>('/api/devices')
-      .then((list) => {
-        const d = list.find((x) => x.id === id) || null
-        setDevice(d)
-        setStatus(d ? (d.online ? 'connecting' : 'offline') : 'not found')
-      })
-      .catch((e) => setStatus((e as Error).message))
+    let cancelled = false
+    const load = () =>
+      api<Device[]>('/api/devices')
+        .then((list) => {
+          if (cancelled) return
+          const d = list.find((x) => x.id === id) || null
+          setDevice(d)
+          if (!d) setStatus('not found')
+          else if (!d.online) setStatus('offline')
+        })
+        .catch((e) => !cancelled && setStatus((e as Error).message))
+    load()
+    const t = setInterval(load, 5000)
+    return () => {
+      cancelled = true
+      clearInterval(t)
+    }
   }, [id])
 
   useEffect(() => {
     if (!device?.online || !screen.current) return
-    const proto = location.protocol === 'https:' ? 'wss' : 'ws'
-    const url = `${proto}://${location.host}/api/devices/${id}/vnc`
-    const rfb = new RFB(screen.current, url)
-    rfb.scaleViewport = true
-    rfb.addEventListener('connect', () => setStatus('connected'))
-    rfb.addEventListener('disconnect', (e: any) =>
-      setStatus('disconnected' + (e.detail?.reason ? `: ${e.detail.reason}` : '')),
-    )
-    return () => rfb.disconnect()
+    let stopped = false
+    let rfb: any = null
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const host = screen.current
+
+    const connect = () => {
+      if (stopped) return
+      setStatus('connecting')
+      const proto = location.protocol === 'https:' ? 'wss' : 'ws'
+      rfb = new RFB(host, `${proto}://${location.host}/api/devices/${id}/vnc`)
+      rfbRef.current = rfb
+      rfb.scaleViewport = true
+      rfb.qualityLevel = 9 - qualityRef.current
+      rfb.compressionLevel = 9 - qualityRef.current
+      rfb.addEventListener('connect', () => !stopped && setStatus('connected'))
+      rfb.addEventListener('clipboard', (e: any) => setClipboard(e.detail?.text ?? ''))
+      rfb.addEventListener('disconnect', () => {
+        if (stopped) return
+        setStatus('reconnecting…')
+        timer = setTimeout(connect, 2000)
+      })
+    }
+    connect()
+
+    return () => {
+      stopped = true
+      if (timer) clearTimeout(timer)
+      rfbRef.current = null
+      rfb?.disconnect()
+    }
   }, [device?.online, id])
+
+  useEffect(() => {
+    const onFs = () => setFull(Boolean(document.fullscreenElement))
+    document.addEventListener('fullscreenchange', onFs)
+    return () => document.removeEventListener('fullscreenchange', onFs)
+  }, [])
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement) void document.exitFullscreen()
+    else void screen.current?.requestFullscreen()
+  }
+
+  function applyQuality(q: number) {
+    setQuality(q)
+    qualityRef.current = q
+    const rfb = rfbRef.current
+    if (rfb) {
+      rfb.qualityLevel = 9 - q
+      rfb.compressionLevel = 9 - q
+    }
+  }
+
+  function toggleScale() {
+    const next = !scaled
+    setScaled(next)
+    if (rfbRef.current) rfbRef.current.scaleViewport = next
+  }
+
+  async function copyFromRemote() {
+    try {
+      await navigator.clipboard.writeText(clipboard)
+      setNote('copied')
+    } catch {
+      setNote('clipboard blocked')
+    }
+    setTimeout(() => setNote(''), 1500)
+  }
+
+  async function pasteToRemote() {
+    try {
+      const text = await navigator.clipboard.readText()
+      rfbRef.current?.clipboardPasteFrom(text)
+      setNote('pasted')
+    } catch {
+      setNote('clipboard blocked')
+    }
+    setTimeout(() => setNote(''), 1500)
+  }
 
   return (
     <div className="page">
@@ -38,9 +125,25 @@ export default function DeviceView() {
         <Link to="/">← Back</Link>
         <strong>{device?.name ?? 'Device'}</strong>
         <div className="spacer" />
+        <button className="ghost" onClick={toggleScale} title="Scale remote screen to fit">
+          {scaled ? 'Scaled' : '1:1'}
+        </button>
+        <button className="ghost" onClick={toggleFullscreen}>
+          {full ? 'Exit fullscreen' : 'Fullscreen'}
+        </button>
+        <label className="range" title="Higher = sharper, lower = less bandwidth">
+          Quality <input type="range" min={1} max={9} value={quality} onChange={(e) => applyQuality(Number(e.target.value))} />
+          <span className="muted">{quality}</span>
+        </label>
+        <button className="ghost" disabled={!clipboard} onClick={copyFromRemote} title="Copy the remote clipboard">
+          Copy
+        </button>
+        <button className="ghost" onClick={pasteToRemote} title="Send the local clipboard to the remote">
+          Paste
+        </button>
         <Link to={`/devices/${id}/terminal`}>Terminal</Link>
         <Link to={`/devices/${id}/files`}>Files</Link>
-        <span className="muted">{status}</span>
+        <span className="muted">{note || status}</span>
       </header>
       <div className="screen" ref={screen} />
     </div>

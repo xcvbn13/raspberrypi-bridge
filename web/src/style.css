@@ -86,8 +86,11 @@ button.ghost { background: transparent; color: var(--text); border-color: var(--
   overflow-x: auto;
   white-space: nowrap;
 }
-.screen { flex: 1; background: #000; min-height: 0; }
-.screen canvas { display: block; }
+.screen { flex: 1; background: #000; min-height: 0; overflow: auto; }
+.screen canvas { display: block; margin: 0 auto; }
+.screen:fullscreen { width: 100vw; height: 100vh; }
+.range { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.range input[type='range'] { width: 100px; padding: 0; margin: 0; }
 .termhost { flex: 1; background: #000; padding: 8px; overflow: auto; min-height: 0; }
 .files { width: 100%; border-collapse: collapse; margin-top: 12px; }
 .files td { padding: 8px; border-bottom: 1px solid var(--line); }

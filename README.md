@@ -70,6 +70,10 @@ curl -fsSL https://<your-domain>/install.sh | \
 from binaries embedded at Docker build time, so the one-liner works against
 your own deployment. Set `RELEASE_BASE` to override with GitHub releases.
 
+The web terminal runs as the user that ran the installer (`$SUDO_USER`), not
+root. Override at runtime with `--shell-user <name>`; omit it to keep the agent
+user (root for the systemd unit).
+
 Or from a checkout (reads a local `./rpibridge` binary if present):
 
 ```bash

@@ -15,9 +15,12 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/coder/websocket"
@@ -28,19 +31,21 @@ import (
 )
 
 type config struct {
-	Server   string `json:"server"`
-	DeviceID string `json:"device_id"`
-	Secret   string `json:"secret"`
-	Name     string `json:"name"`
-	VNCAddr  string `json:"vnc_addr,omitempty"`
-	Shell    string `json:"shell,omitempty"`
-	FileRoot string `json:"file_root,omitempty"`
+	Server       string `json:"server"`
+	DeviceID     string `json:"device_id"`
+	Secret       string `json:"secret"`
+	Name         string `json:"name"`
+	VNCAddr      string `json:"vnc_addr,omitempty"`
+	Shell        string `json:"shell,omitempty"`
+	FileRoot     string `json:"file_root,omitempty"`
+	TerminalUser string `json:"terminal_user,omitempty"`
 }
 
 type settings struct {
 	VNC      string
 	Shell    string
 	FileRoot string
+	User     string
 }
 
 func Run(args []string) {
@@ -53,6 +58,7 @@ func Run(args []string) {
 	vnc := fs.String("vnc-addr", "", "local VNC address (default 127.0.0.1:5900)")
 	shell := fs.String("shell", "", "login shell for the terminal (default /bin/bash)")
 	fileRoot := fs.String("file-root", "", "jail for the file browser (default /)")
+	shellUser := fs.String("shell-user", "", "user to run the terminal as (default: the user who ran the installer, else root)")
 	_ = fs.Parse(args)
 
 	if *token != "" {
@@ -82,6 +88,7 @@ func Run(args []string) {
 		VNC:      pick(*vnc, cfg.VNCAddr, "127.0.0.1:5900"),
 		Shell:    pick(*shell, cfg.Shell, "/bin/bash"),
 		FileRoot: pick(*fileRoot, cfg.FileRoot, "/"),
+		User:     pick(*shellUser, cfg.TerminalUser, ""),
 	}
 	ctx := context.Background()
 	for {
@@ -155,7 +162,13 @@ func enroll(serverURL, token, name, path string) error {
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
 		return err
 	}
-	cfg := config{Server: serverURL, DeviceID: out.DeviceID, Secret: out.Secret, Name: name}
+	// SUDO_USER is set when the installer (or a manual `sudo rpibridge agent`)
+	// enrolls. Remember it so the web terminal runs as that user, not root.
+	termUser := os.Getenv("SUDO_USER")
+	if termUser == "root" {
+		termUser = ""
+	}
+	cfg := config{Server: serverURL, DeviceID: out.DeviceID, Secret: out.Secret, Name: name, TerminalUser: termUser}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
@@ -212,7 +225,7 @@ func handleStream(stream net.Conn, s settings) {
 	case "vnc":
 		pipeTCP(stream, rest, s.VNC)
 	case "ssh":
-		runShell(stream, rest, s.Shell)
+		runShell(stream, rest, s.Shell, s.User)
 	case "files":
 		serveFiles(stream, br, s.FileRoot)
 	}
@@ -229,11 +242,30 @@ func pipeTCP(stream net.Conn, in io.Reader, target string) {
 	_, _ = io.Copy(stream, conn)
 }
 
-// runShell gives the browser a real PTY login shell. The agent already runs as
-// the device user; access is gated by the server's RBAC + audit.
-func runShell(stream net.Conn, in io.Reader, shell string) {
+// runShell gives the browser a real PTY login shell. When user is set the shell
+// drops to that account (the one that enrolled the device) instead of running
+// as the root agent process.
+func runShell(stream net.Conn, in io.Reader, shell, user string) {
 	cmd := exec.Command(shell, "-l")
-	cmd.Env = append(os.Environ(), "TERM=xterm-256color")
+	if user != "" {
+		cred, home, err := terminalCredential(user)
+		if err != nil {
+			log.Printf("terminal user %q: %v", user, err)
+			return
+		}
+		cmd.SysProcAttr = &syscall.SysProcAttr{Credential: cred}
+		cmd.Dir = home
+		cmd.Env = []string{
+			"HOME=" + home,
+			"USER=" + user,
+			"LOGNAME=" + user,
+			"SHELL=" + shell,
+			"PATH=" + os.Getenv("PATH"),
+			"TERM=xterm-256color",
+		}
+	} else {
+		cmd.Env = append(os.Environ(), "TERM=xterm-256color")
+	}
 	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: 120, Rows: 40})
 	if err != nil {
 		log.Printf("shell %s: %v", shell, err)
@@ -243,6 +275,31 @@ func runShell(stream net.Conn, in io.Reader, shell string) {
 	go func() { _, _ = io.Copy(ptmx, in) }()
 	_, _ = io.Copy(stream, ptmx)
 	_ = cmd.Wait()
+}
+
+func terminalCredential(name string) (*syscall.Credential, string, error) {
+	u, err := user.Lookup(name)
+	if err != nil {
+		return nil, "", err
+	}
+	uid, err := strconv.ParseUint(u.Uid, 10, 32)
+	if err != nil {
+		return nil, "", err
+	}
+	gid, err := strconv.ParseUint(u.Gid, 10, 32)
+	if err != nil {
+		return nil, "", err
+	}
+	// Keep supplementary groups (sudo, docker, video, ...) like a real login.
+	var gids []uint32
+	if ids, err := u.GroupIds(); err == nil {
+		for _, id := range ids {
+			if g, err := strconv.ParseUint(id, 10, 32); err == nil {
+				gids = append(gids, uint32(g))
+			}
+		}
+	}
+	return &syscall.Credential{Uid: uint32(uid), Gid: uint32(gid), Groups: gids}, u.HomeDir, nil
 }
 
 func serveFiles(stream net.Conn, br *bufio.Reader, root string) {
