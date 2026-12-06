@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -109,5 +110,9 @@ func (s *Server) setSession(w http.ResponseWriter, userID string) error {
 }
 
 func validPassword(pw string) bool { return len(pw) >= 8 }
+
+var usernameRe = regexp.MustCompile(`^[a-zA-Z0-9_.-]{3,32}$`)
+
+func validUsername(u string) bool { return usernameRe.MatchString(u) }
 
 var errBadCredentials = errors.New("bad credentials")

@@ -36,14 +36,16 @@ export default function Devices({ user, onLogout }: { user: User; onLogout: () =
       <div className="row">
         <h2>Devices</h2>
         <div className="spacer" />
-        <span className="muted">{user.email}</span>
+        <span className="muted">{user.username}</span>
         <button onClick={addDevice}>Add device</button>
       </div>
 
       {token && (
         <div className="card token">
           <p className="muted">Run this on the Pi (expires in 24h):</p>
-          <code>rpibridge agent --server {location.origin} --token {token}</code>
+          <code>curl -fsSL {location.origin}/install.sh | sudo bash -s -- --server {location.origin} --token {token}</code>
+          <p className="muted">…or, if `rpibridge` is already installed:</p>
+          <code>sudo rpibridge agent --server {location.origin} --token {token}</code>
           <button className="ghost" onClick={() => setToken('')}>Dismiss</button>
         </div>
       )}

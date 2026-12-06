@@ -44,7 +44,7 @@ export default function Groups({ onLogout }: { onLogout: () => void }) {
 
       {err && <div className="error">{err}</div>}
 
-      {groups.length === 0 ? (
+      {(groups ?? []).length === 0 ? (
         <p className="muted">No groups yet.</p>
       ) : (
         <div className="grid">

@@ -86,18 +86,18 @@ func (s *Server) handleAddGroupMember(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.groupAccess(w, r, id, true); !ok {
 		return
 	}
-	var body struct{ Email string }
+	var body struct{ Username string }
 	if !readJSON(w, r, &body) {
 		return
 	}
-	body.Email = strings.TrimSpace(body.Email)
-	if body.Email == "" {
-		writeError(w, http.StatusBadRequest, "email required")
+	body.Username = strings.TrimSpace(body.Username)
+	if body.Username == "" {
+		writeError(w, http.StatusBadRequest, "username required")
 		return
 	}
-	if err := s.store.AddGroupMemberByEmail(r.Context(), id, body.Email); err != nil {
+	if err := s.store.AddGroupMemberByUsername(r.Context(), id, body.Username); err != nil {
 		if errors.Is(err, ErrNotFound) {
-			writeError(w, http.StatusNotFound, "no user with that email")
+			writeError(w, http.StatusNotFound, "no user with that username")
 			return
 		}
 		writeError(w, http.StatusInternalServerError, "db error")

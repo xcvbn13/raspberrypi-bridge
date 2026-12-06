@@ -1,4 +1,4 @@
-export type User = { id: string; email: string; role: string }
+export type User = { id: string; username: string; role: string }
 export type Device = {
   id: string
   name: string
@@ -8,7 +8,7 @@ export type Device = {
   last_seen: string | null
 }
 export type Group = { id: string; name: string; owner_id: string; members: number }
-export type GroupMember = { id: string; email: string; role: string }
+export type GroupMember = { id: string; username: string; role: string }
 export type GroupDetail = { id: string; name: string; owner_id: string; members: GroupMember[] }
 export type FSEntry = { name: string; dir: boolean; size: number; mtime: number }
 

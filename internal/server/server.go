@@ -73,6 +73,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/groups/{id}/members/{userId}", s.requireUser(s.handleRemoveGroupMember))
 
 	mux.HandleFunc("GET /agent", s.handleAgent)
+	mux.HandleFunc("GET /download/{name}", s.handleDownload)
 	mux.HandleFunc("GET /api/devices/{id}/fs/list", s.requireUser(s.handleFSList))
 	mux.HandleFunc("GET /api/devices/{id}/fs/download", s.requireUser(s.handleFSDownload))
 	mux.HandleFunc("POST /api/devices/{id}/fs/upload", s.requireUser(s.handleFSUpload))
@@ -85,7 +86,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 }
 
 func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
-	var body struct{ Email, Password string }
+	var body struct{ Username, Password string }
 	if !readJSON(w, r, &body) {
 		return
 	}
@@ -98,6 +99,10 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 403, "registration disabled")
 		return
 	}
+	if !validUsername(body.Username) {
+		writeError(w, 400, "username: 3-32 chars, letters/digits/._- only")
+		return
+	}
 	if !validPassword(body.Password) {
 		writeError(w, 400, "password must be at least 8 characters")
 		return
@@ -106,33 +111,33 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 	if count == 0 {
 		role = "admin"
 	}
-	u, err := s.store.CreateUser(r.Context(), body.Email, hashPassword(body.Password), role)
+	u, err := s.store.CreateUser(r.Context(), body.Username, hashPassword(body.Password), role)
 	if err != nil {
-		writeError(w, 400, "email already registered")
+		writeError(w, 400, "username already taken")
 		return
 	}
 	if err := s.setSession(w, u.ID); err != nil {
 		writeError(w, 500, "session error")
 		return
 	}
-	writeJSON(w, 201, map[string]any{"id": u.ID, "email": u.Email, "role": u.Role})
+	writeJSON(w, 201, map[string]any{"id": u.ID, "username": u.Username, "role": u.Role})
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
-	var body struct{ Email, Password string }
+	var body struct{ Username, Password string }
 	if !readJSON(w, r, &body) {
 		return
 	}
-	u, err := s.store.UserByEmail(r.Context(), body.Email)
+	u, err := s.store.UserByUsername(r.Context(), body.Username)
 	if err != nil || !verifyPassword(u.PasswordHash, body.Password) {
-		writeError(w, 401, "invalid email or password")
+		writeError(w, 401, "invalid username or password")
 		return
 	}
 	if err := s.setSession(w, u.ID); err != nil {
 		writeError(w, 500, "session error")
 		return
 	}
-	writeJSON(w, 200, map[string]any{"id": u.ID, "email": u.Email, "role": u.Role})
+	writeJSON(w, 200, map[string]any{"id": u.ID, "username": u.Username, "role": u.Role})
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
@@ -145,7 +150,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFrom(r.Context())
-	writeJSON(w, 200, map[string]any{"id": u.ID, "email": u.Email, "role": u.Role})
+	writeJSON(w, 200, map[string]any{"id": u.ID, "username": u.Username, "role": u.Role})
 }
 
 func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {

@@ -57,12 +57,18 @@ The installer detects the desktop, sets up a loopback-only VNC server, enrolls
 the device and installs the agent as a systemd service. You only click
 **Connect** in the dashboard afterwards.
 
-In the web UI click **Add device** to get a join token, then on the Pi:
+In the web UI click **Add device** to get a join token, then on the Pi run the
+command the dashboard shows (the server hosts its own installer and binaries —
+no GitHub needed, the repo can stay private):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/xcvbn13/raspberrypi-bridge/main/install.sh | \
+curl -fsSL https://<your-domain>/install.sh | \
   sudo bash -s -- --server https://<your-domain> --token <JOIN_TOKEN>
 ```
+
+`/install.sh` is served from the web directory and `/download/rpibridge-linux-*`
+from binaries embedded at Docker build time, so the one-liner works against
+your own deployment. Set `RELEASE_BASE` to override with GitHub releases.
 
 Or from a checkout (reads a local `./rpibridge` binary if present):
 

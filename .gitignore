@@ -4,3 +4,5 @@ bin/
 *.log
 .env
 deploy/.env
+internal/server/downloads/*
+!internal/server/downloads/.gitkeep

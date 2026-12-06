@@ -29,6 +29,6 @@ func usage() {
   rpibridge agent --token <t> --server <url>   Enroll this Pi
   rpibridge agent                  Connect using the saved config
 
-Agent flags: --config, --server, --token, --name, --vnc-addr, --ssh-addr, --files-addr`)
+Agent flags: --config, --server, --token, --name, --vnc-addr, --shell, --file-root`)
 	os.Exit(2)
 }

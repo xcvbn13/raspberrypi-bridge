@@ -40,7 +40,7 @@ func (s *Store) Close() { s.pool.Close() }
 
 type User struct {
 	ID           string
-	Email        string
+	Username     string
 	PasswordHash string
 	Role         string
 }
@@ -61,19 +61,19 @@ func (s *Store) CountUsers(ctx context.Context) (int, error) {
 	return n, err
 }
 
-func (s *Store) CreateUser(ctx context.Context, email, hash, role string) (User, error) {
-	u := User{Email: email, PasswordHash: hash, Role: role}
+func (s *Store) CreateUser(ctx context.Context, username, hash, role string) (User, error) {
+	u := User{Username: username, PasswordHash: hash, Role: role}
 	err := s.pool.QueryRow(ctx,
-		`insert into users (email, password_hash, role) values ($1,$2,$3) returning id::text`,
-		email, hash, role).Scan(&u.ID)
+		`insert into users (username, password_hash, role) values ($1,$2,$3) returning id::text`,
+		username, hash, role).Scan(&u.ID)
 	return u, err
 }
 
-func (s *Store) UserByEmail(ctx context.Context, email string) (User, error) {
+func (s *Store) UserByUsername(ctx context.Context, username string) (User, error) {
 	u := User{}
 	err := s.pool.QueryRow(ctx,
-		`select id::text, email, password_hash, role from users where email=$1`, email).
-		Scan(&u.ID, &u.Email, &u.PasswordHash, &u.Role)
+		`select id::text, username, password_hash, role from users where username=$1`, username).
+		Scan(&u.ID, &u.Username, &u.PasswordHash, &u.Role)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return u, ErrNotFound
 	}
@@ -83,8 +83,8 @@ func (s *Store) UserByEmail(ctx context.Context, email string) (User, error) {
 func (s *Store) UserByID(ctx context.Context, id string) (User, error) {
 	u := User{}
 	err := s.pool.QueryRow(ctx,
-		`select id::text, email, password_hash, role from users where id=$1`, id).
-		Scan(&u.ID, &u.Email, &u.PasswordHash, &u.Role)
+		`select id::text, username, password_hash, role from users where id=$1`, id).
+		Scan(&u.ID, &u.Username, &u.PasswordHash, &u.Role)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return u, ErrNotFound
 	}
@@ -101,10 +101,10 @@ func (s *Store) CreateSession(ctx context.Context, userID, tokenHash string, exp
 func (s *Store) UserBySession(ctx context.Context, tokenHash string) (User, error) {
 	u := User{}
 	err := s.pool.QueryRow(ctx, `
-		select u.id::text, u.email, u.password_hash, u.role
+		select u.id::text, u.username, u.password_hash, u.role
 		from sessions s join users u on u.id = s.user_id
 		where s.token_hash=$1 and s.expires_at > now()`, tokenHash).
-		Scan(&u.ID, &u.Email, &u.PasswordHash, &u.Role)
+		Scan(&u.ID, &u.Username, &u.PasswordHash, &u.Role)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return u, ErrNotFound
 	}
@@ -261,9 +261,9 @@ type Group struct {
 }
 
 type GroupMember struct {
-	ID    string `json:"id"`
-	Email string `json:"email"`
-	Role  string `json:"role"`
+	ID       string `json:"id"`
+	Username string `json:"username"`
+	Role     string `json:"role"`
 }
 
 func (s *Store) CreateGroup(ctx context.Context, name, ownerID string) (Group, error) {
@@ -297,7 +297,7 @@ func (s *Store) GroupsForUser(ctx context.Context, userID string, isAdmin bool) 
 		return nil, err
 	}
 	defer rows.Close()
-	var out []Group
+	out := []Group{}
 	for rows.Next() {
 		var g Group
 		if err := rows.Scan(&g.ID, &g.Name, &g.OwnerID, &g.Members); err != nil {
@@ -321,17 +321,17 @@ func (s *Store) GroupByID(ctx context.Context, id string) (Group, error) {
 
 func (s *Store) GroupMembers(ctx context.Context, groupID string) ([]GroupMember, error) {
 	rows, err := s.pool.Query(ctx, `
-		select u.id::text, u.email, u.role
+		select u.id::text, u.username, u.role
 		from group_members gm join users u on u.id = gm.user_id
-		where gm.group_id=$1 order by u.email`, groupID)
+		where gm.group_id=$1 order by u.username`, groupID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []GroupMember
+	out := []GroupMember{}
 	for rows.Next() {
 		var m GroupMember
-		if err := rows.Scan(&m.ID, &m.Email, &m.Role); err != nil {
+		if err := rows.Scan(&m.ID, &m.Username, &m.Role); err != nil {
 			return nil, err
 		}
 		out = append(out, m)
@@ -339,11 +339,11 @@ func (s *Store) GroupMembers(ctx context.Context, groupID string) ([]GroupMember
 	return out, rows.Err()
 }
 
-func (s *Store) AddGroupMemberByEmail(ctx context.Context, groupID, email string) error {
+func (s *Store) AddGroupMemberByUsername(ctx context.Context, groupID, username string) error {
 	tag, err := s.pool.Exec(ctx,
 		`insert into group_members (group_id, user_id)
-		 select $1, id from users where email=$2
-		 on conflict do nothing`, groupID, email)
+		 select $1, id from users where username=$2
+		 on conflict do nothing`, groupID, username)
 	if err != nil {
 		return err
 	}

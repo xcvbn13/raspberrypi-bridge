@@ -24,11 +24,12 @@ export default function App() {
   if (loading) return <div className="center">loading…</div>
 
   const guard = (el: JSX.Element) => (user ? el : <Navigate to="/login" replace />)
+  const authPage = (el: JSX.Element) => (user ? <Navigate to="/" replace /> : el)
 
   return (
     <Routes>
-      <Route path="/login" element={<Login onLogin={setUser} />} />
-      <Route path="/register" element={<Register onLogin={setUser} />} />
+      <Route path="/login" element={authPage(<Login onLogin={setUser} />)} />
+      <Route path="/register" element={authPage(<Register onLogin={setUser} />)} />
       <Route path="/" element={guard(<Devices user={user!} onLogout={() => setUser(null)} />)} />
       <Route path="/groups" element={guard(<Groups onLogout={() => setUser(null)} />)} />
       <Route path="/groups/:id" element={guard(<GroupView onLogout={() => setUser(null)} />)} />

@@ -3,11 +3,18 @@ create extension if not exists pgcrypto;
 
 create table if not exists users (
     id            uuid primary key default gen_random_uuid(),
-    email         text not null unique,
+    username      text not null unique,
     password_hash text not null,
     role          text not null default 'user' check (role in ('admin', 'user')),
     created_at    timestamptz not null default now()
 );
+-- pre-0.2 databases used "email"; rename in place, idempotent.
+do $$
+begin
+    alter table users rename column email to username;
+exception
+    when undefined_column then null; -- fresh table or already renamed
+end $$;
 
 create table if not exists sessions (
     token_hash text primary key,

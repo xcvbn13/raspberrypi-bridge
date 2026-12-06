@@ -21,7 +21,7 @@ TOKEN="${BRIDGE_TOKEN:-}"
 MODE="auto"
 BINARY=""
 DRY=0
-RELEASE_BASE="${RELEASE_BASE:-https://github.com/xcvbn13/raspberrypi-bridge/releases/latest/download}"
+RELEASE_BASE="${RELEASE_BASE:-}" # defaults to the --server itself (self-hosted)
 CONFIG=/etc/rpibridge/agent.json
 
 usage() {
@@ -61,6 +61,14 @@ fi
 
 if [ ! -f "$CONFIG" ] && { [ -z "$SERVER" ] || [ -z "$TOKEN" ]; }; then
 	die "--server and --token are required for first install"
+fi
+
+# Download binaries from the same server by default; override with RELEASE_BASE
+# to use GitHub releases instead.
+if [ -z "$RELEASE_BASE" ] && [ -n "$SERVER" ]; then
+	RELEASE_BASE="${SERVER%/}/download"
+elif [ -z "$RELEASE_BASE" ]; then
+	RELEASE_BASE="https://github.com/xcvbn13/raspberrypi-bridge/releases/latest/download"
 fi
 
 # --- detect the desktop -----------------------------------------------------

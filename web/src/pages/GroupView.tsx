@@ -6,7 +6,7 @@ import Layout from '../components/Layout'
 export default function GroupView({ onLogout }: { onLogout: () => void }) {
   const { id } = useParams()
   const [group, setGroup] = useState<GroupDetail | null>(null)
-  const [email, setEmail] = useState('')
+  const [username, setUsername] = useState('')
   const [err, setErr] = useState('')
   const [token, setToken] = useState('')
 
@@ -24,8 +24,8 @@ export default function GroupView({ onLogout }: { onLogout: () => void }) {
     e.preventDefault()
     setErr('')
     try {
-      await api(`/api/groups/${id}/members`, { method: 'POST', body: JSON.stringify({ email }) })
-      setEmail('')
+      await api(`/api/groups/${id}/members`, { method: 'POST', body: JSON.stringify({ username }) })
+      setUsername('')
       load()
     } catch (e) {
       setErr((e as Error).message)
@@ -69,7 +69,7 @@ export default function GroupView({ onLogout }: { onLogout: () => void }) {
       {token && (
         <div className="card token">
           <p className="muted">Enroll a device into this group (expires in 24h):</p>
-          <code>rpibridge agent --server {location.origin} --token {token}</code>
+          <code>curl -fsSL {location.origin}/install.sh | sudo bash -s -- --server {location.origin} --token {token}</code>
           <button className="ghost" onClick={() => setToken('')}>Dismiss</button>
         </div>
       )}
@@ -78,21 +78,21 @@ export default function GroupView({ onLogout }: { onLogout: () => void }) {
 
       <h3>Members</h3>
       <form className="row" onSubmit={addMember}>
-        <input placeholder="member email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <input placeholder="member username" value={username} onChange={(e) => setUsername(e.target.value)} />
         <button type="submit">Add member</button>
       </form>
 
       <div className="grid">
-        {group?.members.map((m) => (
+        {(group?.members ?? []).map((m) => (
           <div key={m.id} className="card">
             <div className="row">
-              <strong>{m.email}</strong>
+              <strong>{m.username}</strong>
               <div className="spacer" />
               <button className="ghost" onClick={() => removeMember(m.id)}>Remove</button>
             </div>
             <p className="muted">
               {m.role}
-              {m.id === group.owner_id ? ' · owner' : ''}
+              {m.id === group?.owner_id ? ' · owner' : ''}
             </p>
           </div>
         ))}
