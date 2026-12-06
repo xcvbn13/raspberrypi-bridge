@@ -45,11 +45,14 @@ Requirements: a VPS with a domain pointing at it, Docker + Compose.
 
 ```bash
 cd deploy
-cp .env.example .env            # set POSTGRES_PASSWORD
+cp .env.example .env            # set POSTGRES_PASSWORD, ADMIN_USERNAME, ADMIN_PASSWORD
 docker compose up -d --build
 ```
 
-Open `https://<your-domain>`. The **first account to register becomes admin**.
+Open `https://<your-domain>` and sign in with the seeded admin account. Public
+registration is closed; admins create accounts from **Users**. To bootstrap a
+fresh database, `ADMIN_USERNAME` + `ADMIN_PASSWORD` are used only when no user
+exists yet.
 
 ## Install on the Pi (one shot)
 
@@ -146,7 +149,9 @@ cd web && npm run dev                # http://localhost:5173, proxies /api
 | `DATABASE_URL` | local Postgres | Postgres DSN |
 | `WEB_DIR` | `web/dist` | built web assets |
 | `SECURE_COOKIES` | `true` | set `false` only for local HTTP |
-| `ALLOW_REGISTRATION` | `true` | disable after your accounts exist |
+| `ALLOW_REGISTRATION` | `false` | public self-registration; keep `false` |
+| `ADMIN_USERNAME` | – | first admin, created only when `users` is empty |
+| `ADMIN_PASSWORD` | – | password for the seeded admin (min 8 chars) |
 
 Agent config lives at `/etc/rpibridge/agent.json` (mode `0600`): server URL,
 device id, secret.

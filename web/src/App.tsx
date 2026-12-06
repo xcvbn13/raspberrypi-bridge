@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { api, type User } from './api'
 import Login from './pages/Login'
-import Register from './pages/Register'
+import Users from './pages/Users'
 import Devices from './pages/Devices'
 import DeviceView from './pages/DeviceView'
 import Groups from './pages/Groups'
@@ -25,12 +25,14 @@ export default function App() {
 
   const guard = (el: JSX.Element) => (user ? el : <Navigate to="/login" replace />)
   const authPage = (el: JSX.Element) => (user ? <Navigate to="/" replace /> : el)
+  const adminPage = (el: JSX.Element) =>
+    !user ? <Navigate to="/login" replace /> : user.role === 'admin' ? el : <Navigate to="/" replace />
 
   return (
     <Routes>
       <Route path="/login" element={authPage(<Login onLogin={setUser} />)} />
-      <Route path="/register" element={authPage(<Register onLogin={setUser} />)} />
       <Route path="/" element={guard(<Devices user={user!} onLogout={() => setUser(null)} />)} />
+      <Route path="/users" element={adminPage(<Users user={user!} onLogout={() => setUser(null)} />)} />
       <Route path="/groups" element={guard(<Groups onLogout={() => setUser(null)} />)} />
       <Route path="/groups/:id" element={guard(<GroupView onLogout={() => setUser(null)} />)} />
       <Route path="/devices/:id" element={guard(<DeviceView />)} />

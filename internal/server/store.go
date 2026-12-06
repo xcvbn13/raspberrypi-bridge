@@ -39,10 +39,10 @@ func NewStore(ctx context.Context, url string) (*Store, error) {
 func (s *Store) Close() { s.pool.Close() }
 
 type User struct {
-	ID           string
-	Username     string
-	PasswordHash string
-	Role         string
+	ID           string `json:"id"`
+	Username     string `json:"username"`
+	PasswordHash string `json:"-"`
+	Role         string `json:"role"`
 }
 
 type Device struct {
@@ -89,6 +89,51 @@ func (s *Store) UserByID(ctx context.Context, id string) (User, error) {
 		return u, ErrNotFound
 	}
 	return u, err
+}
+
+func (s *Store) ListUsers(ctx context.Context) ([]User, error) {
+	rows, err := s.pool.Query(ctx, `select id::text, username, role from users order by username`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []User{}
+	for rows.Next() {
+		var u User
+		if err := rows.Scan(&u.ID, &u.Username, &u.Role); err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) DeleteUser(ctx context.Context, id string) error {
+	tag, err := s.pool.Exec(ctx, `delete from users where id=$1`, id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) UpdatePassword(ctx context.Context, id, hash string) error {
+	tag, err := s.pool.Exec(ctx, `update users set password_hash=$1 where id=$2`, hash, id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) CountAdmins(ctx context.Context) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `select count(*) from users where role='admin'`).Scan(&n)
+	return n, err
 }
 
 func (s *Store) CreateSession(ctx context.Context, userID, tokenHash string, expires time.Time) error {

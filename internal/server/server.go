@@ -19,6 +19,8 @@ type Config struct {
 	WebDir            string
 	SecureCookies     bool
 	AllowRegistration bool
+	AdminUsername     string
+	AdminPassword     string
 }
 
 func loadConfig() Config {
@@ -27,7 +29,9 @@ func loadConfig() Config {
 		DatabaseURL:       env("DATABASE_URL", "postgres://rpibridge:rpibridge@localhost:5432/rpibridge?sslmode=disable"),
 		WebDir:            env("WEB_DIR", "web/dist"),
 		SecureCookies:     envBool("SECURE_COOKIES", true),
-		AllowRegistration: envBool("ALLOW_REGISTRATION", true),
+		AllowRegistration: envBool("ALLOW_REGISTRATION", false),
+		AdminUsername:     env("ADMIN_USERNAME", ""),
+		AdminPassword:     env("ADMIN_PASSWORD", ""),
 	}
 }
 
@@ -48,6 +52,9 @@ func Run() {
 	defer store.Close()
 
 	s := &Server{store: store, hub: NewHub(), cfg: cfg}
+	if err := s.seedAdmin(ctx); err != nil {
+		log.Fatalf("seed admin: %v", err)
+	}
 	mux := http.NewServeMux()
 	s.routes(mux)
 
@@ -62,6 +69,10 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
 	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
 	mux.HandleFunc("GET /api/me", s.requireUser(s.handleMe))
+	mux.HandleFunc("GET /api/users", s.requireAdmin(s.handleUsers))
+	mux.HandleFunc("POST /api/users", s.requireAdmin(s.handleCreateUser))
+	mux.HandleFunc("DELETE /api/users/{id}", s.requireAdmin(s.handleDeleteUser))
+	mux.HandleFunc("POST /api/users/{id}/password", s.requireAdmin(s.handleResetPassword))
 
 	mux.HandleFunc("GET /api/devices", s.requireUser(s.handleDevices))
 	mux.HandleFunc("PATCH /api/devices/{id}", s.requireUser(s.handleRenameDevice))
@@ -98,8 +109,8 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, "db error")
 		return
 	}
-	if count > 0 && !s.cfg.AllowRegistration {
-		writeError(w, 403, "registration disabled")
+	if !s.cfg.AllowRegistration {
+		writeError(w, 403, "registration disabled; ask an admin to create your account")
 		return
 	}
 	if !validUsername(body.Username) {

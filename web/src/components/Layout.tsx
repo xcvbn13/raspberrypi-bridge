@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { api } from '../api'
+import { api, type User } from '../api'
 
-export default function Layout({ children, onLogout }: { children: ReactNode; onLogout?: () => void }) {
+export default function Layout({ children, user, onLogout }: { children: ReactNode; user?: User; onLogout?: () => void }) {
   const nav = useNavigate()
   async function logout() {
     await api('/api/auth/logout', { method: 'POST' }).catch(() => {})
@@ -15,7 +15,9 @@ export default function Layout({ children, onLogout }: { children: ReactNode; on
         <strong>RaspBerryPi-Bridge</strong>
         <Link to="/">Devices</Link>
         <Link to="/groups">Groups</Link>
+        {user?.role === 'admin' && <Link to="/users">Users</Link>}
         <div className="spacer" />
+        {user && <span className="muted">{user.username}</span>}
         {onLogout && (
           <button className="ghost" onClick={logout}>
             Sign out

@@ -21,7 +21,9 @@ services:
     environment:
       DATABASE_URL: postgres://rpibridge:${POSTGRES_PASSWORD:-rpibridge}@db:5432/rpibridge?sslmode=disable
       SECURE_COOKIES: "true"
-      ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-true}
+      ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
     ports:
       - "127.0.0.1:8082:8082"
     depends_on:

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { api, type User } from '../api'
 
 export default function Login({ onLogin }: { onLogin: (u: User) => void }) {
@@ -33,7 +33,8 @@ export default function Login({ onLogin }: { onLogin: (u: User) => void }) {
         {err && <div className="error">{err}</div>}
         <button type="submit">Sign in</button>
         <p className="muted">
-          No account? <Link to="/register">Create one</Link>
+          Registrasi ditutup. Untuk membuat akun, hubungi{' '}
+          <a href="mailto:imamyabunaiya13@gmail.com">imamyabunaiya13@gmail.com</a>.
         </p>
       </form>
     </div>

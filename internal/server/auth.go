@@ -92,6 +92,17 @@ func (s *Server) requireUser(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+func (s *Server) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
+	return s.requireUser(func(w http.ResponseWriter, r *http.Request) {
+		u, _ := userFrom(r.Context())
+		if u.Role != "admin" {
+			writeError(w, http.StatusForbidden, "admin only")
+			return
+		}
+		next(w, r)
+	})
+}
+
 func (s *Server) setSession(w http.ResponseWriter, userID string) error {
 	token := randHex(32)
 	if err := s.store.CreateSession(context.Background(), userID, sha256Hex(token), time.Now().Add(sessionTTL)); err != nil {

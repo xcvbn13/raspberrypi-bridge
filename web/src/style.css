@@ -17,7 +17,7 @@ body {
 }
 a { color: var(--accent); text-decoration: none; }
 h1, h2 { margin: 0 0 8px; }
-input {
+input, select {
   width: 100%;
   padding: 10px 12px;
   margin: 6px 0;
@@ -57,6 +57,14 @@ button.danger { color: var(--bad); border-color: var(--bad); }
   margin: 6px 0;
 }
 .muted { color: var(--muted); }
+.success {
+  color: #4ade80;
+  background: rgba(74, 222, 128, 0.1);
+  border: 1px solid rgba(74, 222, 128, 0.3);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 6px 0;
+}
 .page { min-height: 100vh; display: flex; flex-direction: column; }
 .bar {
   display: flex;
@@ -88,6 +96,10 @@ button.danger { color: var(--bad); border-color: var(--bad); }
   white-space: nowrap;
 }
 .screen { flex: 1; background: #000; min-height: 0; overflow: auto; }
+/* Definite height so noVNC's 100%-height inner screen resolves before the first
+   framebuffer; otherwise it autoscales against a zero-height container. */
+.device-page { height: 100vh; }
+.device-page .screen { min-height: 0; }
 .screen canvas { display: block; margin: 0 auto; }
 .screen:fullscreen { width: 100vw; height: 100vh; }
 .range { display: flex; align-items: center; gap: 6px; white-space: nowrap; }

@@ -15,6 +15,7 @@ export default function DeviceView() {
   const screen = useRef<HTMLDivElement>(null)
   const rfbRef = useRef<any>(null)
   const qualityRef = useRef(quality)
+  const scaledRef = useRef(scaled)
 
   // Keep the device status fresh so an agent that comes back triggers a connect.
   useEffect(() => {
@@ -53,7 +54,16 @@ export default function DeviceView() {
       rfb.scaleViewport = true
       rfb.qualityLevel = 9 - qualityRef.current
       rfb.compressionLevel = 9 - qualityRef.current
-      rfb.addEventListener('connect', () => !stopped && setStatus('connected'))
+      rfb.addEventListener('connect', () => {
+        if (stopped) return
+        setStatus('connected')
+        // noVNC may compute the initial scale before the flex container has its
+        // final size, which leaves the canvas invisible until a resize. Force a
+        // fresh scale now that layout is settled.
+        requestAnimationFrame(() => {
+          if (!stopped) rfb.scaleViewport = scaledRef.current
+        })
+      })
       rfb.addEventListener('clipboard', (e: any) => setClipboard(e.detail?.text ?? ''))
       rfb.addEventListener('disconnect', () => {
         if (stopped) return
@@ -95,6 +105,7 @@ export default function DeviceView() {
   function toggleScale() {
     const next = !scaled
     setScaled(next)
+    scaledRef.current = next
     if (rfbRef.current) rfbRef.current.scaleViewport = next
   }
 
@@ -120,7 +131,7 @@ export default function DeviceView() {
   }
 
   return (
-    <div className="page">
+    <div className="page device-page">
       <header className="bar">
         <Link to="/">← Back</Link>
         <strong>{device?.name ?? 'Device'}</strong>

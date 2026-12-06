@@ -55,7 +55,7 @@ export default function Devices({ user, onLogout }: { user: User; onLogout: () =
   }
 
   return (
-    <Layout onLogout={onLogout}>
+    <Layout user={user} onLogout={onLogout}>
       <div className="row">
         <h2>Devices</h2>
         <div className="spacer" />

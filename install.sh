@@ -244,14 +244,20 @@ fi
 if [ "$DRY" = 1 ]; then
 	echo "+ write /etc/systemd/system/rpibridge-agent.service"
 else
-	cat >/etc/systemd/system/rpibridge-agent.service <<'UNIT'
+	# The unit (not just the enroll config) carries the terminal user so
+	# re-running the installer fixes devices enrolled before this existed.
+	terminal_user="${SUDO_USER:-}"
+	[ "$terminal_user" = root ] && terminal_user=""
+	exec_args="--config /etc/rpibridge/agent.json"
+	[ -n "$terminal_user" ] && exec_args="$exec_args --shell-user $terminal_user"
+	cat >/etc/systemd/system/rpibridge-agent.service <<UNIT
 [Unit]
 Description=RaspBerryPi-Bridge agent
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-ExecStart=/usr/local/bin/rpibridge agent --config /etc/rpibridge/agent.json
+ExecStart=/usr/local/bin/rpibridge agent $exec_args
 Restart=always
 RestartSec=3
 
