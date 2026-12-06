@@ -17,6 +17,6 @@ FROM alpine:3.21
 RUN apk add --no-cache ca-certificates
 COPY --from=build /out/rpibridge /usr/local/bin/rpibridge
 COPY --from=web /app/web/dist /srv/web
-ENV ADDR=:8080 WEB_DIR=/srv/web
-EXPOSE 8080
+ENV ADDR=:8082 WEB_DIR=/srv/web
+EXPOSE 8082
 ENTRYPOINT ["rpibridge", "server"]

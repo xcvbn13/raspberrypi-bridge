@@ -45,11 +45,11 @@ Requirements: a VPS with a domain pointing at it, Docker + Compose.
 
 ```bash
 cd deploy
-cp .env.example .env            # set BRIDGE_DOMAIN, POSTGRES_PASSWORD
+cp .env.example .env            # set POSTGRES_PASSWORD
 docker compose up -d --build
 ```
 
-Open `https://<BRIDGE_DOMAIN>`. The **first account to register becomes admin**.
+Open `https://<your-domain>`. The **first account to register becomes admin**.
 
 ## Install on the Pi (one shot)
 
@@ -61,13 +61,13 @@ In the web UI click **Add device** to get a join token, then on the Pi:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/xcvbn13/raspberrypi-bridge/main/install.sh | \
-  sudo bash -s -- --server https://<BRIDGE_DOMAIN> --token <JOIN_TOKEN>
+  sudo bash -s -- --server https://<your-domain> --token <JOIN_TOKEN>
 ```
 
 Or from a checkout (reads a local `./rpibridge` binary if present):
 
 ```bash
-sudo ./install.sh --server https://<BRIDGE_DOMAIN> --token <JOIN_TOKEN>
+sudo ./install.sh --server https://<your-domain> --token <JOIN_TOKEN>
 ```
 
 What it does, per detected desktop:
