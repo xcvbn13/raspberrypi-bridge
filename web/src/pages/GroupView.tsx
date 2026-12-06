@@ -1,0 +1,102 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { api, type GroupDetail } from '../api'
+import Layout from '../components/Layout'
+
+export default function GroupView({ onLogout }: { onLogout: () => void }) {
+  const { id } = useParams()
+  const [group, setGroup] = useState<GroupDetail | null>(null)
+  const [email, setEmail] = useState('')
+  const [err, setErr] = useState('')
+  const [token, setToken] = useState('')
+
+  const load = useCallback(() => {
+    api<GroupDetail>(`/api/groups/${id}`)
+      .then(setGroup)
+      .catch((e) => setErr((e as Error).message))
+  }, [id])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  async function addMember(e: FormEvent) {
+    e.preventDefault()
+    setErr('')
+    try {
+      await api(`/api/groups/${id}/members`, { method: 'POST', body: JSON.stringify({ email }) })
+      setEmail('')
+      load()
+    } catch (e) {
+      setErr((e as Error).message)
+    }
+  }
+
+  async function removeMember(userId: string) {
+    setErr('')
+    try {
+      await api(`/api/groups/${id}/members/${userId}`, { method: 'DELETE' })
+      load()
+    } catch (e) {
+      setErr((e as Error).message)
+    }
+  }
+
+  async function addDevice() {
+    setErr('')
+    try {
+      const r = await api<{ token: string }>('/api/join-tokens', {
+        method: 'POST',
+        body: JSON.stringify({ owner_group_id: id }),
+      })
+      setToken(r.token)
+    } catch (e) {
+      setErr((e as Error).message)
+    }
+  }
+
+  return (
+    <Layout onLogout={onLogout}>
+      <p>
+        <Link to="/groups">← Groups</Link>
+      </p>
+      <div className="row">
+        <h2>{group?.name ?? 'Group'}</h2>
+        <div className="spacer" />
+        <button onClick={addDevice}>Add device to group</button>
+      </div>
+
+      {token && (
+        <div className="card token">
+          <p className="muted">Enroll a device into this group (expires in 24h):</p>
+          <code>rpibridge agent --server {location.origin} --token {token}</code>
+          <button className="ghost" onClick={() => setToken('')}>Dismiss</button>
+        </div>
+      )}
+
+      {err && <div className="error">{err}</div>}
+
+      <h3>Members</h3>
+      <form className="row" onSubmit={addMember}>
+        <input placeholder="member email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <button type="submit">Add member</button>
+      </form>
+
+      <div className="grid">
+        {group?.members.map((m) => (
+          <div key={m.id} className="card">
+            <div className="row">
+              <strong>{m.email}</strong>
+              <div className="spacer" />
+              <button className="ghost" onClick={() => removeMember(m.id)}>Remove</button>
+            </div>
+            <p className="muted">
+              {m.role}
+              {m.id === group.owner_id ? ' · owner' : ''}
+            </p>
+          </div>
+        ))}
+      </div>
+    </Layout>
+  )
+}

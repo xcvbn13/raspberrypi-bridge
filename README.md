@@ -1,0 +1,146 @@
+# RaspBerryPi-Bridge
+
+Self-hosted remote access for Raspberry Pi. Own your devices, skip the account
+limits of a hosted service. One small agent on each Pi dials **out** to your
+server — no port forwarding, no public Pi.
+
+The web app gives you browser-based remote desktop (noVNC) per device, with a
+single RBAC rule that decides who may open a stream.
+
+## Status
+
+| Feature | State |
+|---|---|
+| Server + web app (Postgres) | working |
+| Agent enroll + presence | working |
+| Remote desktop (noVNC ↔ wayvnc/x11vnc) | working |
+| Groups + per-user / per-group RBAC | working |
+| Terminal (xterm.js ↔ agent PTY) | working |
+| File transfer (list/download/upload/mkdir/delete) | working |
+| One-shot installer (`install.sh`) | working, needs real-Pi validation |
+
+## How it works
+
+```
+Browser ──HTTPS/WSS──► Server (VPS) ◄──WSS outbound── Agent (Pi)
+noVNC                  auth + RBAC + relay             wayvnc :5900
+```
+
+The agent keeps one WebSocket to the server and multiplexes streams over it
+(yamux). For every stream open the server re-checks access, then pipes bytes to
+the local service on the Pi.
+
+Access rule (single function, `internal/server/store.go`):
+
+```
+admin            → allowed
+device.owner_user == user          → allowed
+device.owner_group includes user   → allowed
+otherwise                          → denied
+```
+
+## Quick start (server)
+
+Requirements: a VPS with a domain pointing at it, Docker + Compose.
+
+```bash
+cd deploy
+cp .env.example .env            # set BRIDGE_DOMAIN, POSTGRES_PASSWORD
+docker compose up -d --build
+```
+
+Open `https://<BRIDGE_DOMAIN>`. The **first account to register becomes admin**.
+
+## Install on the Pi (one shot)
+
+The installer detects the desktop, sets up a loopback-only VNC server, enrolls
+the device and installs the agent as a systemd service. You only click
+**Connect** in the dashboard afterwards.
+
+In the web UI click **Add device** to get a join token, then on the Pi:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/xcvbn13/raspberrypi-bridge/main/install.sh | \
+  sudo bash -s -- --server https://<BRIDGE_DOMAIN> --token <JOIN_TOKEN>
+```
+
+Or from a checkout (reads a local `./rpibridge` binary if present):
+
+```bash
+sudo ./install.sh --server https://<BRIDGE_DOMAIN> --token <JOIN_TOKEN>
+```
+
+What it does, per detected desktop:
+
+| Desktop | VNC setup |
+|---|---|
+| Wayland (`labwc`/`wayfire`) | enables `wayvnc`, sets `/etc/wayvnc/config` to `address=127.0.0.1`, `enable_auth=false`, restarts `wayvnc.service` |
+| X11 (`Xorg`) | installs `x11vnc`, systemd unit with `-localhost -rfbport 5900 -nopw` |
+| none (Lite/headless) | skips VNC, installs the agent only; warns how to boot to Desktop |
+
+The VNC server always binds `127.0.0.1` only — the agent is the only thing that
+talks to it. Useful flags: `--mode wayland|x11|none` to override detection,
+`--binary PATH` to install a local build, `--dry-run` to preview.
+
+Re-running is safe: if `/etc/rpibridge/agent.json` exists, omit `--token` to
+keep the enrollment and just refresh the service/VNC config.
+
+### Building the agent yourself
+
+```bash
+GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o bin/rpibridge ./cmd/rpibridge   # Pi 4/5 64-bit
+GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0 go build -o bin/rpibridge ./cmd/rpibridge  # 32-bit
+```
+
+Release assets are expected at
+`.../releases/latest/download/rpibridge-linux-{arm64,armv7,amd64}`.
+
+## Build from source
+
+```bash
+# backend + agent
+go build -o bin/rpibridge ./cmd/rpibridge
+
+# web
+cd web && npm install && npm run build   # outputs web/dist
+```
+
+Run the server locally (needs Postgres):
+
+```bash
+export DATABASE_URL='postgres://rpibridge:rpibridge@localhost:5432/rpibridge?sslmode=disable'
+export SECURE_COOKIES=false          # only for plain-HTTP local dev
+go run ./cmd/rpibridge server
+cd web && npm run dev                # http://localhost:5173, proxies /api
+```
+
+## Configuration (server)
+
+| Env | Default | Meaning |
+|---|---|---|
+| `ADDR` | `:8080` | listen address |
+| `DATABASE_URL` | local Postgres | Postgres DSN |
+| `WEB_DIR` | `web/dist` | built web assets |
+| `SECURE_COOKIES` | `true` | set `false` only for local HTTP |
+| `ALLOW_REGISTRATION` | `true` | disable after your accounts exist |
+
+Agent config lives at `/etc/rpibridge/agent.json` (mode `0600`): server URL,
+device id, secret.
+
+## Security
+
+- Agent makes **outbound** connections only; nothing on the Pi is exposed.
+- Each device has its own secret (rotatable by re-enrolling).
+- Every stream open is authorized server-side and written to `audit_log`.
+- Wayvnc must bind `127.0.0.1`; the agent dials loopback.
+- TLS is terminated by Caddy with automatic certificates.
+
+## Roadmap
+
+See [docs/ROADMAP.md](docs/ROADMAP.md) for the ordered plan and locked
+decisions. Near-term: device management, terminal resize, hardening, OIDC,
+per-user shells on the device.
+
+## License
+
+AGPL-3.0. See [LICENSE](LICENSE).

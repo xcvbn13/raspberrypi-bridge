@@ -1,0 +1,41 @@
+import { useState, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { api, type User } from '../api'
+
+export default function Login({ onLogin }: { onLogin: (u: User) => void }) {
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [err, setErr] = useState('')
+  const nav = useNavigate()
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setErr('')
+    try {
+      const u = await api<User>('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password }),
+      })
+      onLogin(u)
+      nav('/')
+    } catch (e) {
+      setErr((e as Error).message)
+    }
+  }
+
+  return (
+    <div className="center">
+      <form className="card auth" onSubmit={submit}>
+        <h1>RaspBerryPi-Bridge</h1>
+        <p className="muted">Sign in to reach your devices.</p>
+        <input placeholder="email" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
+        <input type="password" placeholder="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        {err && <div className="error">{err}</div>}
+        <button type="submit">Sign in</button>
+        <p className="muted">
+          No account? <Link to="/register">Create one</Link>
+        </p>
+      </form>
+    </div>
+  )
+}

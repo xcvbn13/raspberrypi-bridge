@@ -1,0 +1,288 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"time"
+)
+
+type Config struct {
+	Addr              string
+	DatabaseURL       string
+	WebDir            string
+	SecureCookies     bool
+	AllowRegistration bool
+}
+
+func loadConfig() Config {
+	return Config{
+		Addr:              env("ADDR", ":8080"),
+		DatabaseURL:       env("DATABASE_URL", "postgres://rpibridge:rpibridge@localhost:5432/rpibridge?sslmode=disable"),
+		WebDir:            env("WEB_DIR", "web/dist"),
+		SecureCookies:     envBool("SECURE_COOKIES", true),
+		AllowRegistration: envBool("ALLOW_REGISTRATION", true),
+	}
+}
+
+type Server struct {
+	store *Store
+	hub   *Hub
+	cfg   Config
+}
+
+// Run starts the HTTP server. Blocking.
+func Run() {
+	cfg := loadConfig()
+	ctx := context.Background()
+	store, err := NewStore(ctx, cfg.DatabaseURL)
+	if err != nil {
+		log.Fatalf("db: %v", err)
+	}
+	defer store.Close()
+
+	s := &Server{store: store, hub: NewHub(), cfg: cfg}
+	mux := http.NewServeMux()
+	s.routes(mux)
+
+	log.Printf("RaspBerryPi-Bridge server on %s (web=%s)", cfg.Addr, cfg.WebDir)
+	if err := http.ListenAndServe(cfg.Addr, s.withUser(mux)); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func (s *Server) routes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/auth/register", s.handleRegister)
+	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
+	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
+	mux.HandleFunc("GET /api/me", s.requireUser(s.handleMe))
+
+	mux.HandleFunc("GET /api/devices", s.requireUser(s.handleDevices))
+	mux.HandleFunc("POST /api/join-tokens", s.requireUser(s.handleJoinTokens))
+	mux.HandleFunc("POST /api/enroll", s.handleEnroll)
+
+	mux.HandleFunc("GET /api/groups", s.requireUser(s.handleGroups))
+	mux.HandleFunc("POST /api/groups", s.requireUser(s.handleCreateGroup))
+	mux.HandleFunc("GET /api/groups/{id}", s.requireUser(s.handleGroup))
+	mux.HandleFunc("POST /api/groups/{id}/members", s.requireUser(s.handleAddGroupMember))
+	mux.HandleFunc("DELETE /api/groups/{id}/members/{userId}", s.requireUser(s.handleRemoveGroupMember))
+
+	mux.HandleFunc("GET /agent", s.handleAgent)
+	mux.HandleFunc("GET /api/devices/{id}/fs/list", s.requireUser(s.handleFSList))
+	mux.HandleFunc("GET /api/devices/{id}/fs/download", s.requireUser(s.handleFSDownload))
+	mux.HandleFunc("POST /api/devices/{id}/fs/upload", s.requireUser(s.handleFSUpload))
+	mux.HandleFunc("POST /api/devices/{id}/fs/mkdir", s.requireUser(s.handleFSMkdir))
+	mux.HandleFunc("POST /api/devices/{id}/fs/delete", s.requireUser(s.handleFSDelete))
+	mux.HandleFunc("GET /api/devices/{id}/{kind}", s.requireUser(s.handleStream))
+
+	// Static web app with SPA fallback.
+	mux.Handle("GET /", spaHandler(s.cfg.WebDir))
+}
+
+func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
+	var body struct{ Email, Password string }
+	if !readJSON(w, r, &body) {
+		return
+	}
+	count, err := s.store.CountUsers(r.Context())
+	if err != nil {
+		writeError(w, 500, "db error")
+		return
+	}
+	if count > 0 && !s.cfg.AllowRegistration {
+		writeError(w, 403, "registration disabled")
+		return
+	}
+	if !validPassword(body.Password) {
+		writeError(w, 400, "password must be at least 8 characters")
+		return
+	}
+	role := "user"
+	if count == 0 {
+		role = "admin"
+	}
+	u, err := s.store.CreateUser(r.Context(), body.Email, hashPassword(body.Password), role)
+	if err != nil {
+		writeError(w, 400, "email already registered")
+		return
+	}
+	if err := s.setSession(w, u.ID); err != nil {
+		writeError(w, 500, "session error")
+		return
+	}
+	writeJSON(w, 201, map[string]any{"id": u.ID, "email": u.Email, "role": u.Role})
+}
+
+func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
+	var body struct{ Email, Password string }
+	if !readJSON(w, r, &body) {
+		return
+	}
+	u, err := s.store.UserByEmail(r.Context(), body.Email)
+	if err != nil || !verifyPassword(u.PasswordHash, body.Password) {
+		writeError(w, 401, "invalid email or password")
+		return
+	}
+	if err := s.setSession(w, u.ID); err != nil {
+		writeError(w, 500, "session error")
+		return
+	}
+	writeJSON(w, 200, map[string]any{"id": u.ID, "email": u.Email, "role": u.Role})
+}
+
+func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		_ = s.store.DeleteSession(r.Context(), sha256Hex(c.Value))
+	}
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	writeJSON(w, 200, map[string]any{"id": u.ID, "email": u.Email, "role": u.Role})
+}
+
+func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	devices, err := s.store.DevicesForUser(r.Context(), u.ID, u.Role == "admin")
+	if err != nil {
+		writeError(w, 500, "db error")
+		return
+	}
+	out := make([]map[string]any, 0, len(devices))
+	for _, d := range devices {
+		_, online := s.hub.Get(d.ID)
+		out = append(out, map[string]any{
+			"id": d.ID, "name": d.Name, "hostname": d.Hostname, "os": d.OS,
+			"online": online, "last_seen": d.LastSeen,
+		})
+	}
+	writeJSON(w, 200, out)
+}
+
+func (s *Server) handleJoinTokens(w http.ResponseWriter, r *http.Request) {
+	u, _ := userFrom(r.Context())
+	var body struct {
+		OwnerUserID  string `json:"owner_user_id"`
+		OwnerGroupID string `json:"owner_group_id"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body) // empty body = self
+
+	ownerUser, ownerGroup := &u.ID, (*string)(nil)
+	if body.OwnerGroupID != "" {
+		if u.Role != "admin" {
+			ok, err := s.store.IsGroupOwner(r.Context(), body.OwnerGroupID, u.ID)
+			if err != nil {
+				writeError(w, 500, "db error")
+				return
+			}
+			if !ok {
+				writeError(w, 403, "only the group owner can enroll devices into it")
+				return
+			}
+		}
+		ownerGroup, ownerUser = &body.OwnerGroupID, nil
+	} else if body.OwnerUserID != "" && u.Role == "admin" {
+		ownerUser = &body.OwnerUserID
+	}
+
+	token := randHex(24)
+	expires := time.Now().Add(24 * time.Hour)
+	if err := s.store.CreateJoinToken(r.Context(), sha256Hex(token), ownerUser, ownerGroup, expires); err != nil {
+		writeError(w, 500, "db error")
+		return
+	}
+	writeJSON(w, 201, map[string]any{"token": token, "expires_at": expires})
+}
+
+func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Token    string `json:"token"`
+		Name     string `json:"name"`
+		Hostname string `json:"hostname"`
+		OS       string `json:"os"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	if body.Token == "" {
+		writeError(w, 400, "token required")
+		return
+	}
+	name := body.Name
+	if name == "" {
+		name = body.Hostname
+	}
+	if name == "" {
+		name = "raspberry pi"
+	}
+	secret := randHex(32)
+	id, err := s.store.EnrollDevice(r.Context(), sha256Hex(body.Token), name, body.Hostname, body.OS, sha256Hex(secret))
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrTokenUsed), errors.Is(err, ErrTokenExpired):
+			writeError(w, 400, err.Error())
+		case errors.Is(err, ErrNotFound):
+			writeError(w, 400, "invalid token")
+		default:
+			writeError(w, 500, "db error")
+		}
+		return
+	}
+	writeJSON(w, 201, map[string]any{"device_id": id, "secret": secret})
+}
+
+func env(k, def string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return def
+}
+
+func envBool(k string, def bool) bool {
+	if v := os.Getenv(k); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err == nil {
+			return b
+		}
+	}
+	return def
+}
+
+func readJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
+		writeError(w, 400, "invalid json")
+		return false
+	}
+	return true
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+// spaHandler serves static files and falls back to index.html for client routes.
+func spaHandler(dir string) http.Handler {
+	fs := http.FileServer(http.Dir(dir))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path := filepath.Join(dir, filepath.Clean(r.URL.Path))
+		if info, err := os.Stat(path); err == nil && !info.IsDir() {
+			fs.ServeHTTP(w, r)
+			return
+		}
+		http.ServeFile(w, r, filepath.Join(dir, "index.html"))
+	})
+}
