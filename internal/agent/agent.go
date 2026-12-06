@@ -44,6 +44,7 @@ type settings struct {
 }
 
 func Run(args []string) {
+	configureResolver()
 	fs := flag.NewFlagSet("agent", flag.ExitOnError)
 	configPath := fs.String("config", "/etc/rpibridge/agent.json", "config file path")
 	serverURL := fs.String("server", "", "server URL, e.g. https://bridge.example.com")
@@ -88,6 +89,35 @@ func Run(args []string) {
 			log.Printf("connection lost: %v", err)
 		}
 		time.Sleep(3 * time.Second)
+	}
+}
+
+// configureResolver points the Go resolver at systemd-resolved's stub when it
+// exists. Pure-Go DNS reads /etc/resolv.conf and can hit a nameserver blocked by
+// the ISP (e.g. 8.8.8.8) even though curl works through systemd-resolved.
+func configureResolver() {
+	data, err := os.ReadFile("/run/systemd/resolve/stub-resolv.conf")
+	if err != nil {
+		return
+	}
+	server := ""
+	for _, line := range strings.Split(string(data), "\n") {
+		f := strings.Fields(line)
+		if len(f) >= 2 && f[0] == "nameserver" {
+			server = f[1]
+			break
+		}
+	}
+	if server == "" {
+		return
+	}
+	addr := net.JoinHostPort(server, "53")
+	net.DefaultResolver = &net.Resolver{
+		PreferGo: true,
+		Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			d := net.Dialer{Timeout: 5 * time.Second}
+			return d.DialContext(ctx, "udp", addr)
+		},
 	}
 }
 

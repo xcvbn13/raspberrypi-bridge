@@ -55,6 +55,29 @@ run() {
 }
 have() { command -v "$1" >/dev/null 2>&1; }
 
+# Go's pure-Go resolver reads /etc/resolv.conf directly and can hit a blocked
+# nameserver even when curl works via systemd-resolved. Pinning the server IP in
+# /etc/hosts makes both enroll and the agent resolve reliably.
+ensure_hosts() {
+	[ -n "$SERVER" ] || return 0
+	local host ip
+	host=$(printf '%s' "$SERVER" | sed -E 's#^[a-z]+://##; s#/.*$##; s#:[0-9]+$##')
+	[ -n "$host" ] || return 0
+	case "$host" in *[!0-9.]*) ;; *) return 0 ;; esac
+	if grep -qE "[[:space:]]${host}([[:space:]]|$)" /etc/hosts 2>/dev/null; then
+		return 0
+	fi
+	ip=$(getent ahostsv4 "$host" 2>/dev/null | awk 'NR==1{print $1}')
+	if [ -z "$ip" ]; then
+		warn "could not resolve $host; fix DNS on this Pi (e.g. use your router as nameserver)"
+		return 0
+	fi
+	log "pinning $host -> $ip in /etc/hosts"
+	if [ "$DRY" = 0 ]; then
+		printf '\n# rpibridge: %s\n%s %s\n' "$host" "$ip" "$host" >>/etc/hosts
+	fi
+}
+
 if [ "$DRY" = 0 ] && [ "$(id -u)" -ne 0 ]; then
 	die "run as root (sudo $0 ...)"
 fi
@@ -70,6 +93,8 @@ if [ -z "$RELEASE_BASE" ] && [ -n "$SERVER" ]; then
 elif [ -z "$RELEASE_BASE" ]; then
 	RELEASE_BASE="https://github.com/xcvbn13/raspberrypi-bridge/releases/latest/download"
 fi
+
+ensure_hosts
 
 # --- detect the desktop -----------------------------------------------------
 comp=0
@@ -198,7 +223,20 @@ esac
 if [ -n "$SERVER" ] && [ -n "$TOKEN" ]; then
 	log "enrolling this device"
 	run install -d -m 0700 /etc/rpibridge
-	run /usr/local/bin/rpibridge agent --server "$SERVER" --token "$TOKEN" --config "$CONFIG"
+	if [ "$DRY" = 1 ]; then
+		run /usr/local/bin/rpibridge agent --server "$SERVER" --token "$TOKEN" --config "$CONFIG"
+	else
+		ok=0
+		for i in 1 2 3; do
+			if /usr/local/bin/rpibridge agent --server "$SERVER" --token "$TOKEN" --config "$CONFIG"; then
+				ok=1
+				break
+			fi
+			warn "enroll attempt $i failed; retrying in 3s"
+			sleep 3
+		done
+		[ "$ok" = 1 ] || die "enrollment failed. Check that $SERVER is reachable from this Pi (DNS, firewall, proxy)."
+	fi
 else
 	log "device already enrolled; keeping $CONFIG"
 fi

@@ -101,6 +101,20 @@ GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0 go build -o bin/rpibridge ./cmd/rpib
 Release assets are expected at
 `.../releases/latest/download/rpibridge-linux-{arm64,armv7,amd64}`.
 
+### If enrollment fails with a DNS timeout
+
+Go binaries use the pure-Go resolver (reads `/etc/resolv.conf`), which can query
+a nameserver your ISP blocks (e.g. `8.8.8.8`) even though `curl` works through
+`systemd-resolved`. The installer handles this by pinning the server IP in
+`/etc/hosts`; the agent also falls back to `systemd-resolved`'s stub. To fix an
+old install manually:
+
+```bash
+getent ahostsv4 bridge.example.com
+echo "<IP> bridge.example.com" | sudo tee -a /etc/hosts
+sudo systemctl restart rpibridge-agent   # or re-run the installer
+```
+
 ## Build from source
 
 ```bash
