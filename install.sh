@@ -135,8 +135,6 @@ if [ -n "$BINARY" ]; then
 	SRC="$BINARY"
 elif [ -x ./rpibridge ]; then
 	SRC=./rpibridge
-elif have rpibridge; then
-	SRC="$(command -v rpibridge)"
 elif [ -x "$(dirname "$0")/rpibridge" ]; then
 	SRC="$(dirname "$0")/rpibridge"
 else
@@ -146,7 +144,9 @@ else
 fi
 [ "$DRY" = 1 ] || [ -f "$SRC" ] || die "binary not found: $SRC"
 log "installing rpibridge to /usr/local/bin"
-run install -m 0755 "$SRC" /usr/local/bin/rpibridge
+# `install` fails when source and destination are the same file (previous run
+# already put the binary there).
+[ "$SRC" -ef /usr/local/bin/rpibridge ] || run install -m 0755 "$SRC" /usr/local/bin/rpibridge
 
 # --- VNC server -------------------------------------------------------------
 APT_DONE=0
