@@ -242,6 +242,41 @@ func (s *Store) Audit(ctx context.Context, userID, deviceID, action string) {
 		userID, deviceID, action)
 }
 
+// CanManageDevice allows admin, the personal owner, or the owner of the group
+// the device belongs to. Access (CanAccess) and management differ: normal group
+// members can use a device but not rename/delete it.
+func (s *Store) CanManageDevice(ctx context.Context, u User, d Device) (bool, error) {
+	if u.Role == "admin" || (d.OwnerUserID != nil && *d.OwnerUserID == u.ID) {
+		return true, nil
+	}
+	if d.OwnerGroupID != nil {
+		return s.IsGroupOwner(ctx, *d.OwnerGroupID, u.ID)
+	}
+	return false, nil
+}
+
+func (s *Store) RenameDevice(ctx context.Context, id, name string) error {
+	tag, err := s.pool.Exec(ctx, `update devices set name=$1 where id=$2`, name, id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) DeleteDevice(ctx context.Context, id string) error {
+	tag, err := s.pool.Exec(ctx, `delete from devices where id=$1`, id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *Store) DeviceSecret(ctx context.Context, id string) (string, error) {
 	var h string
 	err := s.pool.QueryRow(ctx, `select secret_hash from devices where id=$1`, id).Scan(&h)

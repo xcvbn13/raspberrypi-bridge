@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -63,6 +64,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/me", s.requireUser(s.handleMe))
 
 	mux.HandleFunc("GET /api/devices", s.requireUser(s.handleDevices))
+	mux.HandleFunc("PATCH /api/devices/{id}", s.requireUser(s.handleRenameDevice))
+	mux.HandleFunc("DELETE /api/devices/{id}", s.requireUser(s.handleDeleteDevice))
 	mux.HandleFunc("POST /api/join-tokens", s.requireUser(s.handleJoinTokens))
 	mux.HandleFunc("POST /api/enroll", s.handleEnroll)
 
@@ -163,12 +166,79 @@ func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
 	out := make([]map[string]any, 0, len(devices))
 	for _, d := range devices {
 		_, online := s.hub.Get(d.ID)
+		manage, _ := s.store.CanManageDevice(r.Context(), u, d)
 		out = append(out, map[string]any{
 			"id": d.ID, "name": d.Name, "hostname": d.Hostname, "os": d.OS,
-			"online": online, "last_seen": d.LastSeen,
+			"online": online, "last_seen": d.LastSeen, "can_manage": manage,
 		})
 	}
 	writeJSON(w, 200, out)
+}
+
+// deviceForManage resolves the device and checks the caller may rename/delete
+// it. It writes the error response itself.
+func (s *Server) deviceForManage(w http.ResponseWriter, r *http.Request) (User, Device, bool) {
+	u, _ := userFrom(r.Context())
+	d, err := s.store.DeviceByID(r.Context(), r.PathValue("id"))
+	if errors.Is(err, ErrNotFound) {
+		writeError(w, http.StatusNotFound, "device not found")
+		return User{}, Device{}, false
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "db error")
+		return User{}, Device{}, false
+	}
+	ok, err := s.store.CanManageDevice(r.Context(), u, d)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "db error")
+		return User{}, Device{}, false
+	}
+	if !ok {
+		writeError(w, http.StatusForbidden, "only the device or group owner can manage it")
+		return User{}, Device{}, false
+	}
+	return u, d, true
+}
+
+func (s *Server) handleRenameDevice(w http.ResponseWriter, r *http.Request) {
+	u, d, ok := s.deviceForManage(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Name string `json:"name"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	name := strings.TrimSpace(body.Name)
+	if name == "" || len(name) > 64 {
+		writeError(w, http.StatusBadRequest, "name must be 1-64 characters")
+		return
+	}
+	if err := s.store.RenameDevice(r.Context(), d.ID, name); err != nil {
+		writeError(w, http.StatusInternalServerError, "db error")
+		return
+	}
+	s.store.Audit(r.Context(), u.ID, d.ID, "device.rename")
+	writeJSON(w, 200, map[string]any{"id": d.ID, "name": name})
+}
+
+func (s *Server) handleDeleteDevice(w http.ResponseWriter, r *http.Request) {
+	u, d, ok := s.deviceForManage(w, r)
+	if !ok {
+		return
+	}
+	if sess, online := s.hub.Get(d.ID); online {
+		_ = sess.Close()
+	}
+	// Audit first: deleting the device nulls audit_log.device_id via FK.
+	s.store.Audit(r.Context(), u.ID, d.ID, "device.delete")
+	if err := s.store.DeleteDevice(r.Context(), d.ID); err != nil {
+		writeError(w, http.StatusInternalServerError, "db error")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) handleJoinTokens(w http.ResponseWriter, r *http.Request) {

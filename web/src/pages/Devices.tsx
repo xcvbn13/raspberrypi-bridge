@@ -31,6 +31,29 @@ export default function Devices({ user, onLogout }: { user: User; onLogout: () =
     }
   }
 
+  async function rename(d: Device) {
+    setErr('')
+    const name = prompt('Device name', d.name)?.trim()
+    if (!name || name === d.name) return
+    try {
+      await api(`/api/devices/${d.id}`, { method: 'PATCH', body: JSON.stringify({ name }) })
+      load()
+    } catch (e) {
+      setErr((e as Error).message)
+    }
+  }
+
+  async function remove(d: Device) {
+    setErr('')
+    if (!confirm(`Delete "${d.name}"? The Pi has to be enrolled again to reconnect.`)) return
+    try {
+      await api(`/api/devices/${d.id}`, { method: 'DELETE' })
+      load()
+    } catch (e) {
+      setErr((e as Error).message)
+    }
+  }
+
   return (
     <Layout onLogout={onLogout}>
       <div className="row">
@@ -61,6 +84,13 @@ export default function Devices({ user, onLogout }: { user: User; onLogout: () =
               <div className="row">
                 <span className={d.online ? 'dot on' : 'dot off'} />
                 <strong>{d.name}</strong>
+                <div className="spacer" />
+                {d.can_manage && (
+                  <>
+                    <button className="ghost" onClick={() => rename(d)}>Rename</button>
+                    <button className="ghost danger" onClick={() => remove(d)}>Delete</button>
+                  </>
+                )}
               </div>
               <p className="muted">{d.hostname} · {d.os}</p>
               <button disabled={!d.online} onClick={() => nav(`/devices/${d.id}`)}>

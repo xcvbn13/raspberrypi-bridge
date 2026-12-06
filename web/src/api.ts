@@ -6,6 +6,7 @@ export type Device = {
   os: string
   online: boolean
   last_seen: string | null
+  can_manage: boolean
 }
 export type Group = { id: string; name: string; owner_id: string; members: number }
 export type GroupMember = { id: string; username: string; role: string }

@@ -38,6 +38,7 @@ button {
 }
 button:disabled { opacity: 0.4; cursor: not-allowed; }
 button.ghost { background: transparent; color: var(--text); border-color: var(--line); }
+button.danger { color: var(--bad); border-color: var(--bad); }
 .card {
   background: var(--panel);
   border: 1px solid var(--line);
