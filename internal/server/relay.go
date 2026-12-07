@@ -162,6 +162,25 @@ func pipeTerminal(ctx context.Context, c *websocket.Conn, stream net.Conn) {
 	}
 }
 
+func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
+	_, _, sess, ok := s.authorizeDevice(w, r, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	stream, err := openStream(sess, "metrics")
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "device offline")
+		return
+	}
+	defer stream.Close()
+	var m proto.Metrics
+	if err := fsReadJSON(bufio.NewReader(stream), &m); err != nil {
+		writeError(w, http.StatusBadGateway, "device error")
+		return
+	}
+	writeJSON(w, http.StatusOK, m)
+}
+
 // --- file API ---------------------------------------------------------------
 
 func fsRequest(stream net.Conn, req proto.FSRequest) error {

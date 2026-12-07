@@ -36,3 +36,14 @@ type FSResult struct {
 	OK    bool   `json:"ok"`
 	Error string `json:"error,omitempty"`
 }
+
+// Metrics is sampled on demand for the device dashboard. Byte units are bytes.
+type Metrics struct {
+	CPUPercent float64 `json:"cpu_percent"`
+	MemUsed    uint64  `json:"mem_used"`
+	MemTotal   uint64  `json:"mem_total"`
+	TempC      float64 `json:"temp_c"`
+	DiskUsed   uint64  `json:"disk_used"`
+	DiskTotal  uint64  `json:"disk_total"`
+	UptimeSec  int64   `json:"uptime_sec"`
+}

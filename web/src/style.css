@@ -120,6 +120,16 @@ button.copy { white-space: nowrap; align-self: stretch; }
 .device-name { font-size: 15px; }
 .device p { margin: 2px 0; }
 .card-actions { margin-top: 14px; }
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+}
+.metric { font-size: 11px; color: var(--muted); line-height: 1.2; }
+.metric b { display: block; color: var(--text); font-size: 13px; margin-top: 2px; }
+.metric .bar { height: 4px; border-radius: 2px; background: #1e2737; margin-top: 5px; overflow: hidden; }
+.metric .bar span { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); }
 .empty {
   margin-top: 18px;
   border: 1px dashed var(--line);
@@ -161,7 +171,20 @@ button.copy { white-space: nowrap; align-self: stretch; }
 /* Definite height so noVNC's 100%-height inner screen resolves before the first
    framebuffer; otherwise it autoscales against a zero-height container. */
 .device-page { height: 100vh; }
-.device-page .screen { min-height: 0; }
+.device-page .screen {
+  min-height: 0;
+  margin: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  overflow: auto;
+}
+.device-page .screen:fullscreen {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  width: 100vw;
+  height: 100vh;
+}
 .screen canvas { display: block; margin: 0 auto; }
 .screen:fullscreen { width: 100vw; height: 100vh; }
 .range { display: flex; align-items: center; gap: 6px; white-space: nowrap; }

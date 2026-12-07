@@ -8,6 +8,15 @@ export type Device = {
   last_seen: string | null
   can_manage: boolean
 }
+export type Metrics = {
+  cpu_percent: number
+  mem_used: number
+  mem_total: number
+  temp_c: number
+  disk_used: number
+  disk_total: number
+  uptime_sec: number
+}
 export type Group = { id: string; name: string; owner_id: string; members: number }
 export type GroupMember = { id: string; username: string; role: string }
 export type GroupDetail = { id: string; name: string; owner_id: string; members: GroupMember[] }

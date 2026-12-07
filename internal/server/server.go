@@ -92,7 +92,9 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/devices/{id}/fs/download", s.requireUser(s.handleFSDownload))
 	mux.HandleFunc("POST /api/devices/{id}/fs/upload", s.requireUser(s.handleFSUpload))
 	mux.HandleFunc("POST /api/devices/{id}/fs/mkdir", s.requireUser(s.handleFSMkdir))
+	mux.HandleFunc("GET /api/devices/{id}/fs/delete", s.requireUser(s.handleFSDelete))
 	mux.HandleFunc("POST /api/devices/{id}/fs/delete", s.requireUser(s.handleFSDelete))
+	mux.HandleFunc("GET /api/devices/{id}/metrics", s.requireUser(s.handleMetrics))
 	mux.HandleFunc("GET /api/devices/{id}/{kind}", s.requireUser(s.handleStream))
 
 	// Static web app with SPA fallback.

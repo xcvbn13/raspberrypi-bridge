@@ -246,6 +246,8 @@ func handleStream(stream net.Conn, s settings) {
 		runShell(stream, rest, s.Shell, s.User)
 	case "files":
 		serveFiles(stream, br, s.FileRoot)
+	case "metrics":
+		writeJSONLine(stream, collectMetrics())
 	}
 }
 
