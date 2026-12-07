@@ -12,6 +12,8 @@ export type Metrics = {
   cpu_percent: number
   mem_used: number
   mem_total: number
+  swap_used: number
+  swap_total: number
   temp_c: number
   disk_used: number
   disk_total: number

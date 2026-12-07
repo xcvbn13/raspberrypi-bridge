@@ -122,14 +122,15 @@ button.copy { white-space: nowrap; align-self: stretch; }
 .card-actions { margin-top: 14px; }
 .metrics {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
   margin-top: 12px;
 }
 .metric { font-size: 11px; color: var(--muted); line-height: 1.2; }
 .metric b { display: block; color: var(--text); font-size: 13px; margin-top: 2px; }
-.metric .bar { height: 4px; border-radius: 2px; background: #1e2737; margin-top: 5px; overflow: hidden; }
-.metric .bar span { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+.metric i { display: block; font-style: normal; font-size: 10.5px; color: var(--muted); margin-top: 1px; white-space: nowrap; }
+.metric .usage-bar { display: block; padding: 0; height: 5px; border-radius: 3px; background: #1e2737; margin-top: 5px; overflow: hidden; }
+.metric .usage-bar span { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--accent), var(--accent2)); }
 .empty {
   margin-top: 18px;
   border: 1px dashed var(--line);

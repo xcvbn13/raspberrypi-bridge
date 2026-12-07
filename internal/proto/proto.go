@@ -42,6 +42,8 @@ type Metrics struct {
 	CPUPercent float64 `json:"cpu_percent"`
 	MemUsed    uint64  `json:"mem_used"`
 	MemTotal   uint64  `json:"mem_total"`
+	SwapUsed   uint64  `json:"swap_used"`
+	SwapTotal  uint64  `json:"swap_total"`
 	TempC      float64 `json:"temp_c"`
 	DiskUsed   uint64  `json:"disk_used"`
 	DiskTotal  uint64  `json:"disk_total"`

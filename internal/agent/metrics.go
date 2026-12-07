@@ -19,10 +19,17 @@ var cpuPrevTotal, cpuPrevIdle float64
 
 func collectMetrics() proto.Metrics {
 	du, dt := diskStats()
+	swapTotal, swapFree := memInfo("SwapTotal"), memInfo("SwapFree")
+	var swapUsed uint64
+	if swapFree < swapTotal {
+		swapUsed = swapTotal - swapFree
+	}
 	return proto.Metrics{
 		CPUPercent: cpuPercent(),
 		MemUsed:    memUsed(),
 		MemTotal:   memTotal(),
+		SwapUsed:   swapUsed,
+		SwapTotal:  swapTotal,
 		TempC:      tempC(),
 		DiskUsed:   du,
 		DiskTotal:  dt,

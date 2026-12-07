@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, type Device, type Metrics, type User } from '../api'
 import Layout from '../components/Layout'
@@ -21,19 +21,29 @@ function bytes(n: number) {
     n /= 1024
     i++
   }
-  return `${n.toFixed(n < 10 && i > 0 ? 1 : 0)} ${units[i]}`
+  return `${n.toFixed(n < 10 && i > 0 ? 1 : 0)}${units[i]}`
 }
 
 function usage(used: number, total: number) {
   return total > 0 ? Math.min(100, (used / total) * 100) : 0
 }
 
-function Stat({ label, value, pct }: { label: string; value: string; pct: number }) {
+function uptime(sec: number) {
+  const d = Math.floor(sec / 86400)
+  const h = Math.floor((sec % 86400) / 3600)
+  const m = Math.floor((sec % 3600) / 60)
+  if (d > 0) return `${d}d ${h}h`
+  if (h > 0) return `${h}h ${m}m`
+  return `${m}m`
+}
+
+function Stat({ label, value, sub, pct }: { label: string; value: string; sub?: string; pct: number }) {
   return (
     <div className="metric">
       <span>{label}</span>
       <b>{value}</b>
-      <div className="bar"><span style={{ width: `${pct}%` }} /></div>
+      {sub && <i>{sub}</i>}
+      <div className="usage-bar"><span style={{ width: `${pct}%` }} /></div>
     </div>
   )
 }
@@ -43,25 +53,21 @@ export default function Devices({ user, onLogout }: { user: User; onLogout: () =
   const [metrics, setMetrics] = useState<Record<string, Metrics>>({})
   const [err, setErr] = useState('')
   const [token, setToken] = useState('')
-  const ticks = useRef(0)
   const nav = useNavigate()
 
   const load = useCallback(async () => {
     try {
       const list = await api<Device[]>('/api/devices')
       setDevices(list)
-      // Metrics every other tick: one /proc read per online device per 10s.
-      if (ticks.current++ % 2 === 0) {
-        const online = list.filter((d) => d.online)
-        const results = await Promise.allSettled(online.map((d) => api<Metrics>(`/api/devices/${d.id}/metrics`)))
-        setMetrics((prev) => {
-          const next = { ...prev }
-          results.forEach((r, i) => {
-            if (r.status === 'fulfilled') next[online[i].id] = r.value
-          })
-          return next
+      const online = list.filter((d) => d.online)
+      const results = await Promise.allSettled(online.map((d) => api<Metrics>(`/api/devices/${d.id}/metrics`)))
+      setMetrics((prev) => {
+        const next = { ...prev }
+        results.forEach((r, i) => {
+          if (r.status === 'fulfilled') next[online[i].id] = r.value
         })
-      }
+        return next
+      })
     } catch (e) {
       setErr((e as Error).message)
     }
@@ -69,7 +75,7 @@ export default function Devices({ user, onLogout }: { user: User; onLogout: () =
 
   useEffect(() => {
     load()
-    const t = setInterval(load, 5000)
+    const t = setInterval(load, 1000)
     return () => clearInterval(t)
   }, [load])
 
@@ -167,13 +173,27 @@ export default function Devices({ user, onLogout }: { user: User; onLogout: () =
                   <>
                     <div className="metrics">
                       <Stat label="CPU" value={`${m.cpu_percent.toFixed(0)}%`} pct={m.cpu_percent} />
-                      <Stat label="RAM" value={`${usage(m.mem_used, m.mem_total).toFixed(0)}%`} pct={usage(m.mem_used, m.mem_total)} />
+                      <Stat
+                        label="RAM"
+                        value={`${usage(m.mem_used, m.mem_total).toFixed(0)}%`}
+                        sub={`${bytes(m.mem_used)}/${bytes(m.mem_total)}`}
+                        pct={usage(m.mem_used, m.mem_total)}
+                      />
+                      <Stat
+                        label="Swap"
+                        value={m.swap_total ? `${usage(m.swap_used, m.swap_total).toFixed(0)}%` : '—'}
+                        sub={m.swap_total ? `${bytes(m.swap_used)}/${bytes(m.swap_total)}` : 'disabled'}
+                        pct={usage(m.swap_used, m.swap_total)}
+                      />
                       <Stat label="Temp" value={m.temp_c ? `${m.temp_c.toFixed(0)}°C` : '—'} pct={Math.min(100, m.temp_c)} />
-                      <Stat label="Disk" value={`${usage(m.disk_used, m.disk_total).toFixed(0)}%`} pct={usage(m.disk_used, m.disk_total)} />
+                      <Stat
+                        label="Disk"
+                        value={`${usage(m.disk_used, m.disk_total).toFixed(0)}%`}
+                        sub={`${bytes(m.disk_used)}/${bytes(m.disk_total)}`}
+                        pct={usage(m.disk_used, m.disk_total)}
+                      />
                     </div>
-                    <p className="muted small">
-                      {bytes(m.mem_used)} / {bytes(m.mem_total)} RAM · up {Math.floor(m.uptime_sec / 3600)}h
-                    </p>
+                    <p className="muted small">up {uptime(m.uptime_sec)}</p>
                   </>
                 )
               })()}
