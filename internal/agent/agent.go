@@ -177,7 +177,25 @@ func enroll(serverURL, token, name, path string) error {
 		return err
 	}
 	log.Printf("enrolled as %q (device %s); config saved to %s", name, out.DeviceID, path)
+	restartAgentService()
 	return nil
+}
+
+const agentUnitPath = "/etc/systemd/system/rpibridge-agent.service"
+
+// restartAgentService makes a running daemon pick up the freshly enrolled
+// config. Without it the old process keeps the old secret and the server
+// answers 401 forever.
+func restartAgentService() {
+	if _, err := os.Stat(agentUnitPath); err != nil {
+		return
+	}
+	out, err := exec.Command("systemctl", "restart", "rpibridge-agent.service").CombinedOutput()
+	if err != nil {
+		log.Printf("enroll: could not restart agent service: %v (%s)", err, strings.TrimSpace(string(out)))
+		return
+	}
+	log.Printf("agent service restarted with the new config")
 }
 
 func runOnce(ctx context.Context, cfg config, s settings) error {

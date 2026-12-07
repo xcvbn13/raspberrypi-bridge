@@ -266,7 +266,8 @@ WantedBy=multi-user.target
 UNIT
 fi
 run systemctl daemon-reload
-run systemctl enable --now rpibridge-agent.service
+run systemctl enable rpibridge-agent.service
+run systemctl restart rpibridge-agent.service
 
 if [ "$DRY" = 0 ] && [ "$MODE" != none ]; then
 	if ss -tln 2>/dev/null | grep -q '127.0.0.1:5900'; then

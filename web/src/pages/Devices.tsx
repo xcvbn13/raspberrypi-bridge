@@ -67,7 +67,7 @@ export default function Devices({ user, onLogout }: { user: User; onLogout: () =
         <div className="card token">
           <p className="muted">Run this on the Pi (expires in 24h):</p>
           <code>curl -fsSL {location.origin}/install.sh | sudo bash -s -- --server {location.origin} --token {token}</code>
-          <p className="muted">…or, if `rpibridge` is already installed:</p>
+          <p className="muted">…or enroll manually (restarts the agent; token is single-use):</p>
           <code>sudo rpibridge agent --server {location.origin} --token {token}</code>
           <button className="ghost" onClick={() => setToken('')}>Dismiss</button>
         </div>
