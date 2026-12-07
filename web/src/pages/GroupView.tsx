@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, type GroupDetail } from '../api'
 import Layout from '../components/Layout'
+import type { User } from '../api'
+import Copy from '../components/Copy'
 
-export default function GroupView({ onLogout }: { onLogout: () => void }) {
+export default function GroupView({ user, onLogout }: { user: User; onLogout: () => void }) {
   const { id } = useParams()
   const [group, setGroup] = useState<GroupDetail | null>(null)
   const [username, setUsername] = useState('')
@@ -56,7 +58,7 @@ export default function GroupView({ onLogout }: { onLogout: () => void }) {
   }
 
   return (
-    <Layout onLogout={onLogout}>
+    <Layout user={user} onLogout={onLogout}>
       <p>
         <Link to="/groups">← Groups</Link>
       </p>
@@ -69,7 +71,12 @@ export default function GroupView({ onLogout }: { onLogout: () => void }) {
       {token && (
         <div className="card token">
           <p className="muted">Enroll a device into this group (expires in 24h):</p>
-          <code>curl -fsSL {location.origin}/install.sh | sudo bash -s -- --server {location.origin} --token {token}</code>
+          <div className="cmd">
+            <code>{`curl -fsSL ${location.origin}/install.sh | sudo bash -s -- --server ${location.origin} --token ${token}`}</code>
+            <Copy
+              text={`curl -fsSL ${location.origin}/install.sh | sudo bash -s -- --server ${location.origin} --token ${token}`}
+            />
+          </div>
           <button className="ghost" onClick={() => setToken('')}>Dismiss</button>
         </div>
       )}

@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { api, type Group } from '../api'
 import Layout from '../components/Layout'
+import type { User } from '../api'
 
-export default function Groups({ onLogout }: { onLogout: () => void }) {
+export default function Groups({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [groups, setGroups] = useState<Group[]>([])
   const [name, setName] = useState('')
   const [err, setErr] = useState('')
@@ -31,7 +32,7 @@ export default function Groups({ onLogout }: { onLogout: () => void }) {
   }
 
   return (
-    <Layout onLogout={onLogout}>
+    <Layout user={user} onLogout={onLogout}>
       <div className="row">
         <h2>Groups</h2>
       </div>

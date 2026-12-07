@@ -33,8 +33,8 @@ export default function App() {
       <Route path="/login" element={authPage(<Login onLogin={setUser} />)} />
       <Route path="/" element={guard(<Devices user={user!} onLogout={() => setUser(null)} />)} />
       <Route path="/users" element={adminPage(<Users user={user!} onLogout={() => setUser(null)} />)} />
-      <Route path="/groups" element={guard(<Groups onLogout={() => setUser(null)} />)} />
-      <Route path="/groups/:id" element={guard(<GroupView onLogout={() => setUser(null)} />)} />
+      <Route path="/groups" element={guard(<Groups user={user!} onLogout={() => setUser(null)} />)} />
+      <Route path="/groups/:id" element={guard(<GroupView user={user!} onLogout={() => setUser(null)} />)} />
       <Route path="/devices/:id" element={guard(<DeviceView />)} />
       <Route path="/devices/:id/terminal" element={guard(<Terminal />)} />
       <Route path="/devices/:id/files" element={guard(<Files />)} />

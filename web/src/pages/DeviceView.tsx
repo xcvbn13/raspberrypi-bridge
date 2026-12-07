@@ -9,12 +9,13 @@ export default function DeviceView() {
   const [status, setStatus] = useState('loading')
   const [clipboard, setClipboard] = useState('')
   const [note, setNote] = useState('')
-  const [quality, setQuality] = useState(6)
+  const [quality, setQuality] = useState(9)
   const [scaled, setScaled] = useState(true)
   const [full, setFull] = useState(false)
   const screen = useRef<HTMLDivElement>(null)
   const rfbRef = useRef<any>(null)
   const qualityRef = useRef(quality)
+  const refreshTimer = useRef<number | undefined>(undefined)
   const scaledRef = useRef(scaled)
 
   // Keep the device status fresh so an agent that comes back triggers a connect.
@@ -52,8 +53,8 @@ export default function DeviceView() {
       rfb = new RFB(host, `${proto}://${location.host}/api/devices/${id}/vnc`)
       rfbRef.current = rfb
       rfb.scaleViewport = true
-      rfb.qualityLevel = 9 - qualityRef.current
-      rfb.compressionLevel = 9 - qualityRef.current
+      rfb.qualityLevel = qualityRef.current - 1
+      rfb.compressionLevel = 10 - qualityRef.current
       rfb.addEventListener('connect', () => {
         if (stopped) return
         setStatus('connected')
@@ -92,13 +93,29 @@ export default function DeviceView() {
     else void screen.current?.requestFullscreen()
   }
 
+  useEffect(() => {
+    return () => window.clearTimeout(refreshTimer.current)
+  }, [])
+
   function applyQuality(q: number) {
     setQuality(q)
     qualityRef.current = q
     const rfb = rfbRef.current
     if (rfb) {
-      rfb.qualityLevel = 9 - q
-      rfb.compressionLevel = 9 - q
+      rfb.qualityLevel = q - 1
+      rfb.compressionLevel = 10 - q
+      // SetEncodings alone does not repaint regions that are not damaged, so
+      // ask the server for a full non-incremental update once the slider rests.
+      window.clearTimeout(refreshTimer.current)
+      refreshTimer.current = window.setTimeout(() => {
+        const r = rfbRef.current
+        if (!r?._sock) return
+        try {
+          RFB.messages.fbUpdateRequest(r._sock, false, 0, 0, r._fbWidth || 4096, r._fbHeight || 4096)
+        } catch {
+          /* socket closed */
+        }
+      }, 250)
     }
   }
 
@@ -142,8 +159,8 @@ export default function DeviceView() {
         <button className="ghost" onClick={toggleFullscreen}>
           {full ? 'Exit fullscreen' : 'Fullscreen'}
         </button>
-        <label className="range" title="Higher = sharper, lower = less bandwidth">
-          Quality <input type="range" min={1} max={9} value={quality} onChange={(e) => applyQuality(Number(e.target.value))} />
+        <label className="range" title="1 = least bandwidth, 10 = sharpest">
+          Quality <input type="range" min={1} max={10} value={quality} onChange={(e) => applyQuality(Number(e.target.value))} />
           <span className="muted">{quality}</span>
         </label>
         <button className="ghost" disabled={!clipboard} onClick={copyFromRemote} title="Copy the remote clipboard">
