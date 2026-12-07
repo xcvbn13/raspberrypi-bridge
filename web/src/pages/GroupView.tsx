@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { api, type GroupDetail } from '../api'
+import { api, type Device, type GroupDetail } from '../api'
 import Layout from '../components/Layout'
 import type { User } from '../api'
 import Copy from '../components/Copy'
@@ -11,10 +11,15 @@ export default function GroupView({ user, onLogout }: { user: User; onLogout: ()
   const [username, setUsername] = useState('')
   const [err, setErr] = useState('')
   const [token, setToken] = useState('')
+  const [devices, setDevices] = useState<Device[]>([])
+  const [deviceID, setDeviceID] = useState('')
 
   const load = useCallback(() => {
-    api<GroupDetail>(`/api/groups/${id}`)
-      .then(setGroup)
+    Promise.all([api<GroupDetail>(`/api/groups/${id}`), api<Device[]>('/api/devices')])
+      .then(([g, ds]) => {
+        setGroup(g)
+        setDevices(ds)
+      })
       .catch((e) => setErr((e as Error).message))
   }, [id])
 
@@ -57,6 +62,23 @@ export default function GroupView({ user, onLogout }: { user: User; onLogout: ()
     }
   }
 
+  async function addExistingDevice() {
+    if (!deviceID) return
+    setErr('')
+    try {
+      await api(`/api/groups/${id}/devices`, {
+        method: 'POST',
+        body: JSON.stringify({ device_id: deviceID }),
+      })
+      setDeviceID('')
+      load()
+    } catch (e) {
+      setErr((e as Error).message)
+    }
+  }
+
+  const personal = devices.filter((d) => d.owner_user_id === user.id && d.owner_user_id !== '')
+
   return (
     <Layout user={user} onLogout={onLogout}>
       <p>
@@ -65,8 +87,26 @@ export default function GroupView({ user, onLogout }: { user: User; onLogout: ()
       <div className="row">
         <h2>{group?.name ?? 'Group'}</h2>
         <div className="spacer" />
-        <button onClick={addDevice}>Add device to group</button>
+        <button onClick={addDevice}>Enroll new device</button>
       </div>
+
+      {personal.length > 0 && (
+        <div className="card" style={{ marginTop: 16 }}>
+          <p className="muted">Add a device you already enrolled into this group:</p>
+          <div className="row">
+            <select value={deviceID} onChange={(e) => setDeviceID(e.target.value)}>
+              <option value="">Select a device…</option>
+              {personal.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name} ({d.online ? 'online' : 'offline'})
+                </option>
+              ))}
+            </select>
+            <button disabled={!deviceID} onClick={addExistingDevice}>Add to group</button>
+          </div>
+          <p className="muted small">Group members get access to this device.</p>
+        </div>
+      )}
 
       {token && (
         <div className="card token">

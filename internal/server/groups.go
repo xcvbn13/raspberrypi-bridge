@@ -117,3 +117,41 @@ func (s *Server) handleRemoveGroupMember(w http.ResponseWriter, r *http.Request)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// handleAddGroupDevice moves an already-enrolled personal device into a group,
+// so adding a device no longer requires enrolling a new token.
+func (s *Server) handleAddGroupDevice(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	u, ok := s.groupAccess(w, r, id, true)
+	if !ok {
+		return
+	}
+	var body struct {
+		DeviceID string `json:"device_id"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	if body.DeviceID == "" {
+		writeError(w, http.StatusBadRequest, "device_id required")
+		return
+	}
+	d, err := s.store.DeviceByID(r.Context(), body.DeviceID)
+	if errors.Is(err, ErrNotFound) {
+		writeError(w, http.StatusNotFound, "device not found")
+		return
+	} else if err != nil {
+		writeError(w, http.StatusInternalServerError, "db error")
+		return
+	}
+	if d.OwnerUserID == nil || (*d.OwnerUserID != u.ID && u.Role != "admin") {
+		writeError(w, http.StatusForbidden, "only a personal device you own can be added")
+		return
+	}
+	if err := s.store.MoveDeviceToGroup(r.Context(), d.ID, id); err != nil {
+		writeError(w, http.StatusInternalServerError, "db error")
+		return
+	}
+	s.store.Audit(r.Context(), u.ID, d.ID, "device.group_add")
+	w.WriteHeader(http.StatusNoContent)
+}

@@ -196,5 +196,5 @@ button.copy { white-space: nowrap; align-self: stretch; }
 .right { text-align: right; }
 .link { background: none; border: none; color: var(--accent); padding: 0; cursor: pointer; font: inherit; text-align: left; }
 .path { background: #0c111a; padding: 6px 10px; border-radius: 9px; overflow-x: auto; white-space: nowrap; }
-.row input { flex: 1; }
+.row input, .row select { flex: 1; }
 h3 { margin: 24px 0 8px; }

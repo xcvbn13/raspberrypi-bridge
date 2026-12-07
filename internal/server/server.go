@@ -84,6 +84,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/groups", s.requireUser(s.handleCreateGroup))
 	mux.HandleFunc("GET /api/groups/{id}", s.requireUser(s.handleGroup))
 	mux.HandleFunc("POST /api/groups/{id}/members", s.requireUser(s.handleAddGroupMember))
+	mux.HandleFunc("POST /api/groups/{id}/devices", s.requireUser(s.handleAddGroupDevice))
 	mux.HandleFunc("DELETE /api/groups/{id}/members/{userId}", s.requireUser(s.handleRemoveGroupMember))
 
 	mux.HandleFunc("GET /agent", s.handleAgent)
@@ -180,9 +181,17 @@ func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
 	for _, d := range devices {
 		_, online := s.hub.Get(d.ID)
 		manage, _ := s.store.CanManageDevice(r.Context(), u, d)
+		ownerUser, ownerGroup := "", ""
+		if d.OwnerUserID != nil {
+			ownerUser = *d.OwnerUserID
+		}
+		if d.OwnerGroupID != nil {
+			ownerGroup = *d.OwnerGroupID
+		}
 		out = append(out, map[string]any{
 			"id": d.ID, "name": d.Name, "hostname": d.Hostname, "os": d.OS,
 			"online": online, "last_seen": d.LastSeen, "can_manage": manage,
+			"owner_user_id": ownerUser, "owner_group_id": ownerGroup,
 		})
 	}
 	writeJSON(w, 200, out)

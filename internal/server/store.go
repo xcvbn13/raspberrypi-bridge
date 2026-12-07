@@ -439,6 +439,21 @@ func (s *Store) RemoveGroupMember(ctx context.Context, groupID, userID string) e
 	return err
 }
 
+// MoveDeviceToGroup transfers a personal device to group ownership. The single
+// owner column model means a device lives in exactly one place; group members
+// then get access through the group.
+func (s *Store) MoveDeviceToGroup(ctx context.Context, deviceID, groupID string) error {
+	tag, err := s.pool.Exec(ctx,
+		`update devices set owner_user_id=null, owner_group_id=$1 where id=$2`, groupID, deviceID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *Store) IsGroupMember(ctx context.Context, groupID, userID string) (bool, error) {
 	var ok bool
 	err := s.pool.QueryRow(ctx,

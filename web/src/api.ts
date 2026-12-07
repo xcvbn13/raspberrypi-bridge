@@ -7,6 +7,8 @@ export type Device = {
   online: boolean
   last_seen: string | null
   can_manage: boolean
+  owner_user_id: string
+  owner_group_id: string
 }
 export type Metrics = {
   cpu_percent: number
