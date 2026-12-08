@@ -49,6 +49,28 @@ export default function GroupView({ user, onLogout }: { user: User; onLogout: ()
     }
   }
 
+  async function removeDevice(d: Device) {
+    setErr('')
+    if (!confirm(`Delete "${d.name}"? The Pi has to be enrolled again to reconnect.`)) return
+    try {
+      await api(`/api/devices/${d.id}`, { method: 'DELETE' })
+      load()
+    } catch (e) {
+      setErr((e as Error).message)
+    }
+  }
+
+  async function toPersonal(d: Device) {
+    setErr('')
+    if (!confirm(`Move "${d.name}" back to your personal account?`)) return
+    try {
+      await api(`/api/devices/${d.id}/personal`, { method: 'POST' })
+      load()
+    } catch (e) {
+      setErr((e as Error).message)
+    }
+  }
+
   async function addDevice() {
     setErr('')
     try {
@@ -78,6 +100,7 @@ export default function GroupView({ user, onLogout }: { user: User; onLogout: ()
   }
 
   const personal = devices.filter((d) => d.owner_user_id === user.id && d.owner_user_id !== '')
+  const groupDevices = devices.filter((d) => d.owner_group_id === id)
 
   return (
     <Layout user={user} onLogout={onLogout}>
@@ -122,6 +145,39 @@ export default function GroupView({ user, onLogout }: { user: User; onLogout: ()
       )}
 
       {err && <div className="error">{err}</div>}
+
+      <h3>Devices</h3>
+      {groupDevices.length === 0 ? (
+        <p className="muted">No devices in this group yet.</p>
+      ) : (
+        <div className="grid">
+          {groupDevices.map((d) => (
+            <div key={d.id} className="card device">
+              <div className="row">
+                <strong className="device-name">{d.name}</strong>
+                <div className="spacer" />
+                <span className={d.online ? 'pill on' : 'pill off'}>
+                  <span className={d.online ? 'dot on' : 'dot off'} />
+                  {d.online ? 'online' : 'offline'}
+                </span>
+              </div>
+              <p className="muted small">{d.hostname || 'unknown host'} · {d.os || 'unknown os'}</p>
+              <div className="row card-actions">
+                {d.can_manage && (
+                  <>
+                    <button className="ghost" onClick={() => toPersonal(d)}>Move to personal</button>
+                    <button className="ghost danger" onClick={() => removeDevice(d)}>Delete</button>
+                  </>
+                )}
+                <div className="spacer" />
+                <Link to={`/devices/${d.id}`} className="button-link">
+                  {d.online ? 'Connect' : 'View'}
+                </Link>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       <h3>Members</h3>
       <form className="row" onSubmit={addMember}>

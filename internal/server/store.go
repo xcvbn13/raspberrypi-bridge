@@ -454,6 +454,19 @@ func (s *Store) MoveDeviceToGroup(ctx context.Context, deviceID, groupID string)
 	return nil
 }
 
+// MoveDeviceToUser takes a group device back under a personal account.
+func (s *Store) MoveDeviceToUser(ctx context.Context, deviceID, userID string) error {
+	tag, err := s.pool.Exec(ctx,
+		`update devices set owner_group_id=null, owner_user_id=$1 where id=$2`, userID, deviceID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *Store) IsGroupMember(ctx context.Context, groupID, userID string) (bool, error) {
 	var ok bool
 	err := s.pool.QueryRow(ctx,

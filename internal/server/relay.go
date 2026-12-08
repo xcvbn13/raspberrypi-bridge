@@ -265,6 +265,10 @@ func (s *Server) handleFSUpload(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusLengthRequired, "content-length required")
 		return
 	}
+	if limit := s.cfg.MaxUploadMB << 20; s.cfg.MaxUploadMB > 0 && r.ContentLength > limit {
+		writeError(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("upload exceeds the %d MB limit", s.cfg.MaxUploadMB))
+		return
+	}
 	stream, ok := s.fsStream(w, r)
 	if !ok {
 		return

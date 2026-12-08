@@ -21,6 +21,7 @@ type Config struct {
 	AllowRegistration bool
 	AdminUsername     string
 	AdminPassword     string
+	MaxUploadMB       int64
 }
 
 func loadConfig() Config {
@@ -32,6 +33,7 @@ func loadConfig() Config {
 		AllowRegistration: envBool("ALLOW_REGISTRATION", false),
 		AdminUsername:     env("ADMIN_USERNAME", ""),
 		AdminPassword:     env("ADMIN_PASSWORD", ""),
+		MaxUploadMB:       envInt("MAX_UPLOAD_MB", 75),
 	}
 }
 
@@ -77,6 +79,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/devices", s.requireUser(s.handleDevices))
 	mux.HandleFunc("PATCH /api/devices/{id}", s.requireUser(s.handleRenameDevice))
 	mux.HandleFunc("DELETE /api/devices/{id}", s.requireUser(s.handleDeleteDevice))
+	mux.HandleFunc("POST /api/devices/{id}/personal", s.requireUser(s.handleDeviceToPersonal))
 	mux.HandleFunc("POST /api/join-tokens", s.requireUser(s.handleJoinTokens))
 	mux.HandleFunc("POST /api/enroll", s.handleEnroll)
 
@@ -263,6 +266,25 @@ func (s *Server) handleDeleteDevice(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// handleDeviceToPersonal moves a group-owned device back under the caller's
+// account. Requires manage rights (group owner or admin).
+func (s *Server) handleDeviceToPersonal(w http.ResponseWriter, r *http.Request) {
+	u, d, ok := s.deviceForManage(w, r)
+	if !ok {
+		return
+	}
+	if d.OwnerGroupID == nil {
+		writeError(w, http.StatusBadRequest, "device is not owned by a group")
+		return
+	}
+	if err := s.store.MoveDeviceToUser(r.Context(), d.ID, u.ID); err != nil {
+		writeError(w, http.StatusInternalServerError, "db error")
+		return
+	}
+	s.store.Audit(r.Context(), u.ID, d.ID, "device.personal")
+	writeJSON(w, http.StatusOK, map[string]any{"id": d.ID})
+}
+
 func (s *Server) handleJoinTokens(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFrom(r.Context())
 	var body struct {
@@ -347,6 +369,16 @@ func envBool(k string, def bool) bool {
 		b, err := strconv.ParseBool(v)
 		if err == nil {
 			return b
+		}
+	}
+	return def
+}
+
+func envInt(k string, def int64) int64 {
+	if v := os.Getenv(k); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err == nil && n >= 0 {
+			return n
 		}
 	}
 	return def

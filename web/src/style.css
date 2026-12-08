@@ -60,6 +60,14 @@ button.ghost:hover:not(:disabled) { background: rgba(255, 255, 255, 0.05); borde
 button.danger { color: var(--bad); border-color: rgba(248, 113, 113, 0.5); }
 button.danger:hover:not(:disabled) { background: rgba(248, 113, 113, 0.1); }
 button.copy { white-space: nowrap; align-self: stretch; }
+.button-link {
+  padding: 9px 14px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #5b8cff, #3f6fe0);
+  color: #fff;
+  font: inherit;
+}
+.button-link:hover { color: #fff; filter: brightness(1.08); }
 .card {
   background: linear-gradient(165deg, var(--panel2), var(--panel));
   border: 1px solid var(--line);
